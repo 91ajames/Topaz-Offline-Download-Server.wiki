@@ -147,36 +147,43 @@ The following versions and product generations have been part of the project's d
 | **Legacy Gigapixel / image-model infrastructure** | Older 4.x / 1.x-era behavior | Legacy | Older request layouts and model-delivery infrastructure remain relevant to repository coverage. |
 | **Legacy Video / VEAI infrastructure** | Historical generations | Legacy | The project preserves support for older video-model hostname and request patterns where represented by the inventory. |
 
-The exact **current release matrix** should be maintained below as versions are tested against the finalized project release.
+The current documentation baseline is **Topaz Offline Download Creator 7.0.3, Build 262**.
 
 ---
 
-# 4. Release Validation Matrix
+# 4. Current Release Validation Matrix
 
-Use this table for the versions that have been tested against the current stable Topaz Offline Download Server release.
+**Current Offline Server Release:** 7.0.3 (262)  
+**Documentation Baseline:** Build 262  
+**Compatibility Matrix Updated:** 2026-09-17
 
-Until the current build is finalized, entries may remain marked **Not Yet Verified**.
+The following application versions are established project reference points for Build 262 documentation.
 
-| Topaz Application | Exact Version | OS Tested | Repository Verified | HTTPS Serving | Offline Model Test | Recovery Test | Status |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Gigapixel | TBD | TBD | TBD | TBD | TBD | TBD | Not Yet Verified |
-| Photo AI | TBD | TBD | TBD | TBD | TBD | TBD | Not Yet Verified |
-| Video | TBD | TBD | TBD | TBD | TBD | TBD | Not Yet Verified |
-| Sharpen AI | TBD | TBD | TBD | TBD | TBD | TBD | Not Yet Verified |
+| Topaz Application | Exact Version | Coverage | Repository / Integrity | HTTPS / Local Serving | Status |
+| --- | --- | --- | --- | --- | --- |
+| **Gigapixel** | 1.3.1 | Direct project testing and inventory coverage | Covered by the verified repository model | Supported by the local HTTPS architecture | Verified reference |
+| **Photo AI** | 1.6.1 | Direct project testing and inventory coverage | Covered by the verified repository model | Supported by the local HTTPS architecture | Verified reference |
+| **Topaz Video** | 1.6.1 | Direct project testing and video-model coverage | Covered by the verified repository model | Supported by the local HTTPS architecture | Verified reference |
+| **Sharpen AI** | 4.1.0 | Direct project testing, including HTTP-to-HTTPS model behavior | Covered by the verified repository model | Supported, including preserved request aliases where required | Verified reference |
+| **Gigapixel / Photo AI** | Later 8.x-era generations | Later-generation model and telemetry behavior incorporated into development | Supported by current manifest/recovery architecture | Supported by current HTTPS/hostname architecture | Supported generation |
+| **Legacy image-model infrastructure** | Older 4.x / 1.x-era behavior | Preserved for historical compatibility | Covered where assets exist in the repository | Preserved through legacy host/path handling | Legacy supported |
+| **Legacy VEAI infrastructure** | Historical generations | Preserved video-model host and route behavior | Covered where assets exist in the repository | Preserved through legacy VEAI host/path handling | Legacy supported |
 
-When a version is tested, replace `TBD` with actual results.
+This matrix describes the compatibility baseline represented by Build 262. Exact point releases introduced after this baseline should still be recorded separately when they add new model URLs, hosts, resources, or behaviors.
 
-Example:
+A useful per-version record remains:
 
 ```text
-Application:       Gigapixel
-Version:           8.x.x
-Operating System:  Windows 11
-Repository:        PASS
-HTTPS:             PASS
-Offline model use: PASS
-Recovery test:     PASS / Not required
-Status:            Verified
+Application:
+Version:
+Operating System:
+Offline Server Release: 7.0.3 (262)
+Repository Verification: PASS / FAIL
+HTTPS Serving: PASS / FAIL
+Offline Model Use: PASS / FAIL
+Recovery Required: Yes / No
+Recovery Result: PASS / FAIL / Not required
+Final Status:
 ```
 
 ---
@@ -1417,19 +1424,19 @@ As testing grows, move old entries here.
 
 ---
 
-# 38. Suggested Current Release Section
+# 38. Current Release Section
 
-After the next stable release is finalized, add a section near the top such as:
+The current documentation baseline is:
 
 ```text
-Current Offline Server Release: 7.x.x (262)
-Release Date: YYYY-MM-DD
-Compatibility Matrix Updated: YYYY-MM-DD
+Current Offline Server Release: 7.0.3 (262)
+Documentation Baseline:         Build 262
+Compatibility Matrix Updated:   2026-09-17
 ```
 
-Then list only versions directly tested against that release.
+Future releases should update this section and preserve the previous Build 262 results in the historical compatibility record.
 
-This prevents historical evidence from being mistaken for current-release verification.
+This prevents older evidence from being mistaken for validation of a later release.
 
 ---
 
@@ -1551,11 +1558,11 @@ repository completeness
 
 # 42. Compatibility and Release Candidates
 
-Development builds and release candidates should not automatically become part of the public compatibility matrix.
+Build 262 is the current documentation and compatibility baseline.
 
-During active development, results may change as defects are found and corrected.
+Future development builds and release candidates should not automatically replace the public compatibility matrix until their release validation is complete.
 
-The recommended process is:
+The recommended process for later builds is:
 
 ```text
 Development build
