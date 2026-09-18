@@ -257,7 +257,7 @@ The project is designed for the following platforms:
 | Linux | Supported |
 | macOS | Supported |
 
-Specific tested versions and platform notes should be documented on the compatibility pages.
+Specific tested versions and platform notes are listed on **[Supported Applications & Versions](Supported-Applications-and-Versions)**.
 
 ---
 
@@ -432,7 +432,7 @@ An observed URL or successfully downloaded file is **not**, by itself, sufficien
 
 ## Project Status
 
-The project is under active validation.
+Build 262 is the current stable project baseline. Development and future release candidates continue to undergo validation before they replace it.
 
 Release-candidate builds may undergo:
 
@@ -445,7 +445,7 @@ Release-candidate builds may undergo:
 - recovery and manifest-consistency testing;
 - full Creator self-tests.
 
-Release-specific information should be documented only after a build has completed the required validation process.
+Only builds that complete the required validation process are treated as stable release baselines.
 
 ---
 
@@ -465,7 +465,7 @@ Introduces the project, architecture, terminology, goals, integrity model, and d
 
 From a clean system to a functioning offline server.
 
-Topics should include:
+Covers:
 
 - prerequisites;
 - initial directory setup;
@@ -482,7 +482,7 @@ Topics should include:
 
 Detailed system architecture.
 
-Topics should include:
+Covers:
 
 - request flow;
 - URL-to-file mapping;
@@ -499,7 +499,7 @@ Topics should include:
 
 Application compatibility information.
 
-Topics should include:
+Covers:
 
 - Topaz products;
 - tested application releases;
@@ -516,7 +516,7 @@ Topics should include:
 
 Documents the Creator itself.
 
-Topics should include:
+Covers:
 
 - purpose;
 - generated files;
@@ -532,7 +532,7 @@ Topics should include:
 
 Documents repository construction and repair.
 
-Topics should include:
+Covers:
 
 - normal downloads;
 - existing-file handling;
@@ -549,7 +549,7 @@ Topics should include:
 
 Documents independent repository verification.
 
-Topics should include:
+Covers:
 
 - file validation;
 - manifest validation;
@@ -565,7 +565,7 @@ Topics should include:
 
 Documents the local application-facing server.
 
-Topics should include:
+Covers:
 
 - startup;
 - routes;
@@ -582,7 +582,7 @@ Topics should include:
 
 Documents TLS setup.
 
-Topics should include:
+Covers:
 
 - certificate generation;
 - certificate lifetime;
@@ -603,7 +603,7 @@ Topics should include:
 
 Documents the project's inventory files and relationships.
 
-Topics should include:
+Covers:
 
 - Server Assets;
 - Discovered Assets;
@@ -620,7 +620,7 @@ Topics should include:
 
 Documents how previously unknown assets are handled.
 
-Topics should include:
+Covers:
 
 - runtime discovery;
 - Error.txt workflow;
@@ -636,7 +636,7 @@ Topics should include:
 
 Documents what it means for an asset to be trusted.
 
-Topics should include:
+Covers:
 
 - authoritative SHA-256;
 - authoritative size;
@@ -653,7 +653,7 @@ Topics should include:
 
 Documents the repository layout.
 
-Topics should include:
+Covers:
 
 - configuration directories;
 - model directories;
@@ -673,7 +673,7 @@ Topics should include:
 
 Documents commands, options, and flags.
 
-Topics should include:
+Covers:
 
 - Creator options;
 - Downloader options;
@@ -687,7 +687,7 @@ Topics should include:
 
 Documents common problems and corrective actions.
 
-Topics should include:
+Covers:
 
 - certificate failures;
 - HTTPS failures;
@@ -704,7 +704,7 @@ Topics should include:
 
 Documents the project's validation process.
 
-Topics should include:
+Covers:
 
 - Creator self-test;
 - Downloader validation;
@@ -720,7 +720,7 @@ Topics should include:
 
 Documents current project boundaries.
 
-Topics should include:
+Covers:
 
 - unsupported application behavior;
 - resources without authoritative hashes;
@@ -737,7 +737,7 @@ Topics should include:
 
 Documents release-to-release changes.
 
-Topics should include:
+Covers:
 
 - release number;
 - build number;
@@ -752,7 +752,7 @@ Topics should include:
 
 Documents internal engineering history and design rationale.
 
-Topics can include:
+Covers:
 
 - implementation decisions;
 - historical defects;
@@ -797,21 +797,6 @@ This page is intentionally separate from the user-facing documentation so intern
 5. Testing & Self-Test
 6. Developer / Engineering Notes
 7. Changelog / Release History
-
----
-
-## Project Metadata
-
-The following information can be filled in when the next release is finalized:
-
-```text
-Project:               Topaz Offline Download Server
-Documentation version: TBD
-Creator version:       TBD
-Build:                 TBD
-Release date:          TBD
-Platforms:             Windows / Linux / macOS
-```
 
 ---
 
