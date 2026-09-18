@@ -1076,7 +1076,7 @@ The goal is not a perfect number; it is transparent review.
 
 ---
 
-# 55. Test 24–34 Development Context
+# 55. v7.0.2 Test 24–34 Development Context
 
 An earlier Build 262 development sequence included:
 
@@ -1089,7 +1089,7 @@ This series helped establish the hardened transfer/recovery framework used by la
 
 ---
 
-# 56. Test 24
+# 56. v7.0.2 Test 24
 
 An earlier release-candidate checkpoint corrected alias counting and established a stable inventory baseline for that phase.
 
@@ -1109,7 +1109,7 @@ must be counted separately.
 
 ---
 
-# 57. Test 32
+# 57. v7.0.2 Test 32
 
 This checkpoint strengthened resume behavior using strong ETag semantics.
 
@@ -1117,7 +1117,7 @@ The broader engineering goal was safer continuation of large partial transfers.
 
 ---
 
-# 58. Test 33
+# 58. v7.0.2 Test 33
 
 This checkpoint added or refined limits around `Error.txt` processing.
 
@@ -1125,7 +1125,7 @@ The objective was fail-closed handling of potentially unsafe or excessive recove
 
 ---
 
-# 59. Test 34
+# 59. v7.0.2 Test 34
 
 This checkpoint added ZIP-processing resource limits.
 
@@ -1133,7 +1133,7 @@ It was treated as the final code-changing candidate of that earlier sub-series a
 
 ---
 
-# 60. Test 39 / 40 Review Phase
+# 60. v7.0.2 Test 39 / 40 Review Phase
 
 The test39/test40 era involved deeper external review of:
 
@@ -1149,7 +1149,7 @@ This phase also highlighted the need to calibrate automated review results again
 
 ---
 
-# 61. Test 44 Review Calibration
+# 61. v7.0.2 Test 44 Review Calibration
 
 A later audit was rejected when its “clean” rationale contained factual errors about current Downloader behavior.
 
@@ -1167,7 +1167,7 @@ Engineering lesson:
 
 ---
 
-# 62. Test 4
+# 62. v7.0.3 Test 4
 
 Test4 was presentation-only relative to test3.
 
@@ -1183,7 +1183,7 @@ This is a useful example of a nonfunctional revision validated without unnecessa
 
 ---
 
-# 63. Late test20–28 Release-Candidate Series
+# 63. v7.0.3 Late test20–28 Release-Candidate Series
 
 The final Build 262 engineering series concentrated on:
 
@@ -1201,7 +1201,7 @@ Public release identity remained Build 262 throughout.
 
 ---
 
-# 64. Test20
+# 64. v7.0.3 Test20
 
 Test20 served as the baseline for the final release-candidate sequence.
 
@@ -1215,7 +1215,7 @@ late RC baseline
 
 ---
 
-# 65. Test21 / Test22
+# 65. v7.0.3 Test21 / Test22
 
 These revisions were presentation-only.
 
@@ -1231,7 +1231,7 @@ They were validated as nonfunctional changes.
 
 ---
 
-# 66. Test23 / Test24
+# 66. v7.0.3 Test23 / Test24
 
 These revisions focused on Self-Test cleanup.
 
@@ -1247,7 +1247,7 @@ and other self-test outcomes easier to interpret.
 
 ---
 
-# 67. Test25 — Deny-by-Default Coverage
+# 67. v7.0.3 Test25 — Deny-by-Default Coverage
 
 Test25 expanded or consolidated deny-by-default serving tests.
 
@@ -1263,7 +1263,7 @@ This strongly validated the route-ownership boundary.
 
 ---
 
-# 68. Test25 — Sharpen Preservation
+# 68. v7.0.3 Test25 — Sharpen Preservation
 
 Deny-by-default hardening also had to preserve known Sharpen behavior.
 
@@ -1288,7 +1288,7 @@ unowned backing paths remain inaccessible
 
 ---
 
-# 69. Test25 — Full Self-Test Result
+# 69. v7.0.3 Test25 — Full Self-Test Result
 
 The test25 review reported:
 
@@ -1302,7 +1302,7 @@ At that stage, the recommendation was to keep test25 unchanged unless a concrete
 
 ---
 
-# 70. Test25 — Dead-Code Audit
+# 70. v7.0.3 Test25 — Dead-Code Audit
 
 A later source audit of test25 identified:
 
@@ -1321,7 +1321,7 @@ These became candidates for controlled cleanup/fix work rather than broad refact
 
 ---
 
-# 71. Test26 — Ctrl+C Recovery Defect
+# 71. v7.0.3 Test26 — Ctrl+C Recovery Defect
 
 Test26 fixed a concrete functional defect in SHA-pinned `Error.txt` recovery involving `Ctrl+C`.
 
@@ -1338,7 +1338,7 @@ and the relevant internal result propagation behavior.
 
 ---
 
-# 72. Test26 — Interrupt Semantics
+# 72. v7.0.3 Test26 — Interrupt Semantics
 
 The important property was:
 
@@ -1356,7 +1356,7 @@ The fix avoided converting a user interruption into an ordinary retry/failure pa
 
 ---
 
-# 73. Test26 — Validation
+# 73. v7.0.3 Test26 — Validation
 
 The test26 review reported that:
 
@@ -1369,7 +1369,7 @@ Test26 therefore superseded test25 as the release candidate at that point.
 
 ---
 
-# 74. Test27 — Dead Creator Code Removal
+# 74. v7.0.3 Test27 — Dead Creator Code Removal
 
 Test27 removed the confirmed dead Creator code identified during the test25 audit.
 
@@ -1388,7 +1388,7 @@ recovery_curl_attempts()
 
 ---
 
-# 75. Test27 — Three Unused Aliases / Constants
+# 75. v7.0.3 Test27 — Three Unused Aliases / Constants
 
 The three approved unused compatibility aliases/constants were removed along with the ten dead helpers.
 
@@ -1402,7 +1402,7 @@ This is the correct standard for dead-code removal.
 
 ---
 
-# 76. Test27 — Generated Repeater Definition Cleanup
+# 76. v7.0.3 Test27 — Generated Repeater Definition Cleanup
 
 Test27 also removed an earlier redundant generated Repeater definition so the generated output contained only the active integrity-aware implementation.
 
@@ -1416,7 +1416,7 @@ definition in the generated Repeater path.
 
 ---
 
-# 77. Test27 — Historical Wording Cleanup
+# 77. v7.0.3 Test27 — Historical Wording Cleanup
 
 Stale internal historical wording/comments were removed where they no longer described the current implementation.
 
@@ -1426,7 +1426,7 @@ This did not justify changing active logic.
 
 ---
 
-# 78. Test27 — Windows Cleanup `finally`
+# 78. v7.0.3 Test27 — Windows Cleanup `finally`
 
 A Windows command cleanup path was moved into:
 
@@ -1440,7 +1440,7 @@ This was a concrete lifecycle robustness fix rather than stylistic refactoring.
 
 ---
 
-# 79. Test27 — Release-Candidate Result
+# 79. v7.0.3 Test27 — Release-Candidate Result
 
 The review reported:
 
@@ -1458,7 +1458,7 @@ The narrow source review, generated-artifact comparisons, targeted controls, and
 
 ---
 
-# 80. Test27 — Behavior-Preservation Result
+# 80. v7.0.3 Test27 — Behavior-Preservation Result
 
 The review confirmed:
 
@@ -1473,7 +1473,7 @@ This is an example of high-confidence safe cleanup.
 
 ---
 
-# 81. Test28 — Final Presentation Cleanup
+# 81. v7.0.3 Test28 — Final Presentation Cleanup
 
 Test28 was the final presentation-only cleanup candidate in the Build 262 line.
 
@@ -1496,7 +1496,7 @@ serving behavior
 
 ---
 
-# 82. Test28 — No Trust-Logic Change
+# 82. v7.0.3 Test28 — No Trust-Logic Change
 
 Test28 was deliberately not a new functional recovery revision.
 
