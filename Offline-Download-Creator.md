@@ -6,7 +6,7 @@ For the full system design, see **[Architecture / How It Works](Architecture-and
 
 ---
 
-# 1. Current Documentation Baseline
+# 1. Current Release Baseline
 
 This page documents the Creator behavior used by the current project baseline:
 
@@ -16,7 +16,7 @@ Version: 7.0.3
 Build:   262
 ```
 
-The exact source filename can include additional development or release-candidate text during engineering work, but the public documentation should identify the stable project release by version and build.
+Development copies can include additional release-candidate text in the filename; the stable project identity is the version and build shown above.
 
 Example release-style filename:
 
@@ -1368,23 +1368,11 @@ This layered approach helps prevent a syntactically valid Creator from generatin
 
 ---
 
-# 56. Build 262 Documentation Position
+# 56. Stable Release Identity
 
-Build 262 is the current documentation baseline.
+Build 262 is the current stable baseline. Normal operation is described in terms of stable system behavior rather than internal development-test numbers.
 
-The wiki should describe:
-
-```text
-what the stable system does
-```
-
-rather than listing every development-test number on normal user pages.
-
-Internal release-candidate history, test-number progression, defect investigations, and source-review notes should be kept primarily on:
-
-**[Developer / Engineering Notes](Developer-and-Engineering-Notes)**
-
-This keeps the user-facing documentation readable while preserving the engineering record elsewhere.
+Detailed release-candidate history, defect investigations, and source-review notes are available on **[Developer / Engineering Notes](Developer-and-Engineering-Notes)**.
 
 ---
 
