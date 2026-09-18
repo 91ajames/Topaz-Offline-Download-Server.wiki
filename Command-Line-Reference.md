@@ -6,7 +6,7 @@ The project is primarily designed around running the generated programs directly
 
 ---
 
-# 1. Current Documentation Baseline
+# 1. Current Release Baseline
 
 This page documents the command-line behavior used by the current project baseline:
 
@@ -373,13 +373,13 @@ A generated Windows batch launcher is not a Python script.
 Correct:
 
 ```powershell
-.\Topaz_Offline_Download_Creator_Server_Repeater.bat
+.\<generated-repeater-launcher>.bat
 ```
 
 Incorrect:
 
 ```powershell
-py ".\Topaz_Offline_Download_Creator_Server_Repeater.bat"
+py ".\<generated-repeater-launcher>.bat"
 ```
 
 `.bat` files are processed by Windows command handling.
@@ -506,19 +506,19 @@ A current Windows release can generate a batch launcher associated with the Repe
 Example pattern:
 
 ```text
-Topaz_Offline_Download_Creator_Server_Repeater.bat
+<generated-repeater-launcher>.bat
 ```
 
 Run it from PowerShell:
 
 ```powershell
-.\Topaz_Offline_Download_Creator_Server_Repeater.bat
+.\<generated-repeater-launcher>.bat
 ```
 
 or from Command Prompt:
 
 ```cmd
-Topaz_Offline_Download_Creator_Server_Repeater.bat
+<generated-repeater-launcher>.bat
 ```
 
 Use the exact generated filename from the current release.
@@ -1053,10 +1053,10 @@ If diagnosing whether the Repeater is listening, use platform tools appropriate 
 Windows PowerShell:
 
 ```powershell
-Test-NetConnection models.topazlabs.com -Port 443
+Test-NetConnection models.topazlabs.com -Port <HTTPS-port>
 ```
 
-This tests TCP reachability, not repository correctness.
+Replace `<HTTPS-port>` with the HTTPS listener port reported/configured by the current Repeater. This tests TCP reachability, not repository correctness.
 
 ---
 
@@ -1197,7 +1197,7 @@ stat -f %z /path/to/file
 Get-Content ".\Config\Topaz_Offline_Download_Creator_Error.txt"
 ```
 
-If the file is in a different generated location, use the current release’s actual path.
+If the file is in a different generated location, use the current release's actual path.
 
 ---
 
@@ -1341,13 +1341,13 @@ For example:
 DEBUG_SKIP_FILE_SHA256_SCAN
 ```
 
-should not be documented as:
+does not imply support for an environment-variable form such as:
 
 ```bash
 export DEBUG_SKIP_FILE_SHA256_SCAN=1
 ```
 
-unless the source actually reads that environment variable.
+unless the current source explicitly reads that environment variable.
 
 ---
 
@@ -1364,7 +1364,7 @@ py ".\Topaz_Offline_Download_Creator_Downloader.py"
 
 py ".\Topaz_Offline_Download_Creator_SHA256_Verifier.py"
 
-.\Topaz_Offline_Download_Creator_Server_Repeater.bat
+.\<generated-repeater-launcher>.bat
 ```
 
 Use the actual generated launcher filename if it differs.
@@ -2385,7 +2385,7 @@ disk space
 write permissions
 ```
 
-Then review the Downloader’s own error/report output.
+Then review the Downloader's own error/report output.
 
 ---
 
@@ -2453,7 +2453,7 @@ py ".\Topaz_Offline_Download_Creator_SHA256_Verifier.py"
 py ".\Topaz_Offline_Download_Creator_Server_Repeater.py"
 
 # Preferred Repeater launcher
-.\Topaz_Offline_Download_Creator_Server_Repeater.bat
+.\<generated-repeater-launcher>.bat
 ```
 
 Use the actual generated launcher filename if it differs.
@@ -2502,7 +2502,7 @@ For normal Repeater operation, prefer the current generated macOS launcher.
 
 # 154. Where to Go Next
 
-The next page covers common failures and how to diagnose them without weakening the project’s integrity guarantees:
+The next page covers common failures and how to diagnose them without weakening the project's integrity guarantees:
 
 **[15. Troubleshooting](Troubleshooting)**
 
