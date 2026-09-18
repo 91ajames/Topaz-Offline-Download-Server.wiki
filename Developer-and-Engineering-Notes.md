@@ -23,10 +23,10 @@ Topaz Offline Download Creator 7.0.3 (262)
 Internal development labels such as:
 
 ```text
-test90
-test91
+test20
+test21
 ...
-test98
+test28
 ```
 
 are engineering checkpoints, not public version numbers.
