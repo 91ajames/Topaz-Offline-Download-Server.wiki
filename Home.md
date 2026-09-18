@@ -1,5 +1,17 @@
 # Topaz Offline Download Server
 
+
+Just want to use it?
+→ Installation & Quick Start
+
+Want to understand how it works?
+→ Architecture / How It Works
+
+Developing or auditing it?
+→ Developer / Engineering Notes
+
+
+
 > **Create, verify, preserve, and locally serve Topaz application assets for offline operation.**
 
 The **Topaz Offline Download Server** is a cross-platform system for downloading, validating, preserving, and locally serving Topaz application models and supporting assets so supported Topaz software can operate against a controlled offline repository.
