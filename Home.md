@@ -1,5 +1,6 @@
 # Topaz Offline Download Server
 
+---
 
 Just want to use it?
 → Installation & Quick Start
@@ -10,7 +11,7 @@ Want to understand how it works?
 Developing or auditing it?
 → Developer / Engineering Notes
 
-
+---
 
 > **Create, verify, preserve, and locally serve Topaz application assets for offline operation.**
 
