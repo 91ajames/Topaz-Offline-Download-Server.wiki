@@ -6,7 +6,7 @@ This page ties together the integrity behavior of the **[Offline Download Creato
 
 ---
 
-# 1. Current Documentation Baseline
+# 1. Current Release Baseline
 
 This page documents the trust model used by the current project baseline:
 
@@ -197,7 +197,7 @@ match?
  accept     reject
 ```
 
-A successful match establishes exact byte identity with the expected file.
+A successful match establishes exact byte identity with the byte sequence represented by the expected digest. It does not, by itself, prove authorship, publisher identity, or a digital signature.
 
 ---
 
@@ -808,7 +808,7 @@ then:
 parsed as file B
 ```
 
-The project’s trust property is:
+The project's trust property is:
 
 > The same manifest bytes that are authenticated must be the bytes that are parsed and trusted.
 
@@ -993,7 +993,7 @@ It does **not** retroactively become a preexisting authoritative vendor hash.
 
 # 46. Trust Language Matters
 
-Documentation should distinguish:
+The trust model distinguishes:
 
 ```text
 authoritative SHA-256
@@ -1396,7 +1396,7 @@ Mixed state can create false failures or false assumptions.
 
 # 68. Current Build Trust Baseline
 
-For the current documentation baseline:
+For the current release baseline:
 
 ```text
 Creator 7.0.3
@@ -1890,7 +1890,7 @@ The project should preserve:
 - historical route identity;
 - discovered state.
 
-Legacy status does not mean “skip integrity.”
+Legacy status does not mean "skip integrity."
 
 It means use the strongest evidence still available.
 
@@ -1952,7 +1952,7 @@ and:
 repository completeness
 ```
 
-should be documented separately.
+are separate concepts and should be evaluated separately.
 
 ---
 
@@ -2126,7 +2126,7 @@ should receive targeted regression testing because it changes a trust boundary.
 
 # 107. Trust Principles Summary
 
-The project’s central principles can be summarized as:
+The project's central principles can be summarized as:
 
 ```text
 1. Presence is not proof.
@@ -2450,7 +2450,7 @@ Do not redefine the expected hash based on application acceptance alone.
 
 Investigate why the bytes differ.
 
-The application’s willingness to consume the file does not establish repository authenticity.
+The application's willingness to consume the file does not establish that it matches the repository's expected bytes, provenance, or integrity state.
 
 ---
 
