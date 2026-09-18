@@ -6,7 +6,7 @@ The goal is not merely to prove that valid inputs succeed. The test strategy als
 
 ---
 
-# 1. Current Documentation Baseline
+# 1. Current Release Baseline
 
 This page documents the testing model used by the current project baseline:
 
@@ -16,7 +16,7 @@ Version: 7.0.3
 Build:   262
 ```
 
-The public wiki describes the stable release behavior.
+This page describes the stable release behavior.
 
 Detailed development-test chronology belongs primarily on:
 
@@ -1284,9 +1284,9 @@ The certificate test should confirm:
 
 # 65. Certificate Lifetime Test
 
-The current project policy uses short-lived certificate behavior.
+The current Build 262 policy uses a **30-minute certificate lifetime**.
 
-A test should confirm the generated certificate follows the expected current lifetime policy.
+A test should confirm the generated certificate follows that current lifetime policy and rotates when required.
 
 ---
 
@@ -2188,24 +2188,15 @@ During a release review:
 
 ---
 
-# 125. Public Documentation vs. Internal Test Numbers
+# 125. Stable Build vs. Internal Development Identifiers
 
-The public wiki should generally say:
+The stable release identity is:
 
 ```text
 Build 262
 ```
 
-rather than listing every internal:
-
-```text
-test90
-test91
-...
-test98
-```
-
-Those numbers are useful for engineering chronology but not normal user operation.
+Internal development identifiers are engineering checkpoints rather than separate user releases. Public compatibility and release documentation should refer to the stable version/build unless a developer investigation specifically needs an internal checkpoint.
 
 ---
 
@@ -2735,7 +2726,7 @@ A useful release matrix can look like:
 | Removal helper | PASS / FAIL | PASS / FAIL | PASS / FAIL |
 | Launcher | PASS / FAIL | PASS / FAIL | PASS / FAIL |
 
-Fill this with actual current-release results during release maintenance.
+Use this matrix when recording current-release validation results; do not treat placeholder `PASS / FAIL` cells as completed test evidence.
 
 ---
 
