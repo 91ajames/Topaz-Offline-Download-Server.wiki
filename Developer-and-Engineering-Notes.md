@@ -1167,9 +1167,9 @@ Engineering lesson:
 
 ---
 
-# 62. Test 74
+# 62. Test 4
 
-test4 was presentation-only relative to test3.
+Test4 was presentation-only relative to test3.
 
 It reordered `--help` source-configuration output and added spacing.
 
@@ -2723,8 +2723,8 @@ or at least a reproducible targeted control that future revisions can rerun.
 | **test44 review** | Audit-calibration correction |
 | **test4** | Presentation-only `--help` cleanup |
 | **test20** | Final RC-series baseline |
-| **test21–92** | Presentation-only cleanup |
-| **test23–94** | Self-Test cleanup |
+| **test21–22** | Presentation-only cleanup |
+| **test23–24** | Self-Test cleanup |
 | **test25** | Deny-by-default coverage + Sharpen preservation |
 | **test26** | Ctrl+C / interrupt recovery fix |
 | **test27** | Dead-code, generated Repeater, historical wording, `finally` cleanup |
