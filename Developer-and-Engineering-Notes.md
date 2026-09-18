@@ -1169,7 +1169,7 @@ Engineering lesson:
 
 # 62. Test 74
 
-Test74 was presentation-only relative to test73.
+test4 was presentation-only relative to test3.
 
 It reordered `--help` source-configuration output and added spacing.
 
@@ -1183,7 +1183,7 @@ This is a useful example of a nonfunctional revision validated without unnecessa
 
 ---
 
-# 63. Late test90–98 Release-Candidate Series
+# 63. Late test20–28 Release-Candidate Series
 
 The final Build 262 engineering series concentrated on:
 
@@ -1201,9 +1201,9 @@ Public release identity remained Build 262 throughout.
 
 ---
 
-# 64. Test90
+# 64. Test20
 
-Test90 served as the baseline for the final release-candidate sequence.
+Test20 served as the baseline for the final release-candidate sequence.
 
 The late-series review used it as the starting point for increasingly narrow changes rather than introducing new architecture.
 
@@ -1215,7 +1215,7 @@ late RC baseline
 
 ---
 
-# 65. Test91 / Test92
+# 65. Test21 / Test22
 
 These revisions were presentation-only.
 
@@ -1231,7 +1231,7 @@ They were validated as nonfunctional changes.
 
 ---
 
-# 66. Test93 / Test94
+# 66. Test23 / Test24
 
 These revisions focused on Self-Test cleanup.
 
@@ -1247,9 +1247,9 @@ and other self-test outcomes easier to interpret.
 
 ---
 
-# 67. Test95 — Deny-by-Default Coverage
+# 67. Test25 — Deny-by-Default Coverage
 
-Test95 expanded or consolidated deny-by-default serving tests.
+Test25 expanded or consolidated deny-by-default serving tests.
 
 The review verified that unlisted repository files were not automatically exposed through the Repeater.
 
@@ -1263,7 +1263,7 @@ This strongly validated the route-ownership boundary.
 
 ---
 
-# 68. Test95 — Sharpen Preservation
+# 68. Test25 — Sharpen Preservation
 
 Deny-by-default hardening also had to preserve known Sharpen behavior.
 
@@ -1288,9 +1288,9 @@ unowned backing paths remain inaccessible
 
 ---
 
-# 69. Test95 — Full Self-Test Result
+# 69. Test25 — Full Self-Test Result
 
-The test95 review reported:
+The test25 review reported:
 
 ```text
 all nine self-tests passed
@@ -1298,13 +1298,13 @@ all nine self-tests passed
 
 and found no release-blocking defect.
 
-At that stage, the recommendation was to keep test95 unchanged unless a concrete new defect was established.
+At that stage, the recommendation was to keep test25 unchanged unless a concrete new defect was established.
 
 ---
 
-# 70. Test95 — Dead-Code Audit
+# 70. Test25 — Dead-Code Audit
 
-A later source audit of test95 identified:
+A later source audit of test25 identified:
 
 ```text
 10 zero-reference Creator helpers
@@ -1321,9 +1321,9 @@ These became candidates for controlled cleanup/fix work rather than broad refact
 
 ---
 
-# 71. Test96 — Ctrl+C Recovery Defect
+# 71. Test26 — Ctrl+C Recovery Defect
 
-Test96 fixed a concrete functional defect in SHA-pinned `Error.txt` recovery involving `Ctrl+C`.
+Test26 fixed a concrete functional defect in SHA-pinned `Error.txt` recovery involving `Ctrl+C`.
 
 The previous path could swallow an interrupt in fresh/resumed recovery handling.
 
@@ -1338,7 +1338,7 @@ and the relevant internal result propagation behavior.
 
 ---
 
-# 72. Test96 — Interrupt Semantics
+# 72. Test26 — Interrupt Semantics
 
 The important property was:
 
@@ -1356,22 +1356,22 @@ The fix avoided converting a user interruption into an ordinary retry/failure pa
 
 ---
 
-# 73. Test96 — Validation
+# 73. Test26 — Validation
 
-The test96 review reported that:
+The test26 review reported that:
 
 - partial handling remained correct;
 - fallback suppression remained correct;
 - outer exit behavior reached 130;
 - full Windows self-test passed.
 
-Test96 therefore superseded test95 as the release candidate at that point.
+Test26 therefore superseded test25 as the release candidate at that point.
 
 ---
 
-# 74. Test97 — Dead Creator Code Removal
+# 74. Test27 — Dead Creator Code Removal
 
-Test97 removed the confirmed dead Creator code identified during the test95 audit.
+Test27 removed the confirmed dead Creator code identified during the test25 audit.
 
 The cleanup removed exactly the approved dead set rather than performing broad refactoring.
 
@@ -1388,7 +1388,7 @@ recovery_curl_attempts()
 
 ---
 
-# 75. Test97 — Three Unused Aliases / Constants
+# 75. Test27 — Three Unused Aliases / Constants
 
 The three approved unused compatibility aliases/constants were removed along with the ten dead helpers.
 
@@ -1402,9 +1402,9 @@ This is the correct standard for dead-code removal.
 
 ---
 
-# 76. Test97 — Generated Repeater Definition Cleanup
+# 76. Test27 — Generated Repeater Definition Cleanup
 
-Test97 also removed an earlier redundant generated Repeater definition so the generated output contained only the active integrity-aware implementation.
+Test27 also removed an earlier redundant generated Repeater definition so the generated output contained only the active integrity-aware implementation.
 
 The review confirmed exactly one active:
 
@@ -1416,7 +1416,7 @@ definition in the generated Repeater path.
 
 ---
 
-# 77. Test97 — Historical Wording Cleanup
+# 77. Test27 — Historical Wording Cleanup
 
 Stale internal historical wording/comments were removed where they no longer described the current implementation.
 
@@ -1426,7 +1426,7 @@ This did not justify changing active logic.
 
 ---
 
-# 78. Test97 — Windows Cleanup `finally`
+# 78. Test27 — Windows Cleanup `finally`
 
 A Windows command cleanup path was moved into:
 
@@ -1440,7 +1440,7 @@ This was a concrete lifecycle robustness fix rather than stylistic refactoring.
 
 ---
 
-# 79. Test97 — Release-Candidate Result
+# 79. Test27 — Release-Candidate Result
 
 The review reported:
 
@@ -1451,14 +1451,14 @@ No release-blocking defect found
 and:
 
 ```text
-test97 supersedes test96 as the current release candidate
+test27 supersedes test26 as the current release candidate
 ```
 
 The narrow source review, generated-artifact comparisons, targeted controls, and full Windows self-test passed.
 
 ---
 
-# 80. Test97 — Behavior-Preservation Result
+# 80. Test27 — Behavior-Preservation Result
 
 The review confirmed:
 
@@ -1473,9 +1473,9 @@ This is an example of high-confidence safe cleanup.
 
 ---
 
-# 81. Test98 — Final Presentation Cleanup
+# 81. Test28 — Final Presentation Cleanup
 
-Test98 was the final presentation-only cleanup candidate in the Build 262 line.
+Test28 was the final presentation-only cleanup candidate in the Build 262 line.
 
 Its change suppressed zero-count discovered-package sections and summary lines based on actual record counts.
 
@@ -1496,9 +1496,9 @@ serving behavior
 
 ---
 
-# 82. Test98 — No Trust-Logic Change
+# 82. Test28 — No Trust-Logic Change
 
-Test98 was deliberately not a new functional recovery revision.
+Test28 was deliberately not a new functional recovery revision.
 
 It was scoped as:
 
@@ -1512,7 +1512,7 @@ The public release remains:
 7.0.3 (262)
 ```
 
-rather than exposing `test98` as a public version.
+rather than exposing `test28` as a public version.
 
 ---
 
@@ -1524,7 +1524,7 @@ The final cleanup phase also reviewed source comments and internal test-number r
 test4
 test62
 test64
-test90–test98
+test20–test28
 ```
 
 The goal was to remove stale development archaeology from active user-facing/generated code where it no longer provided engineering value.
@@ -2072,7 +2072,7 @@ Internal archaeology such as:
 
 ```text
 test62
-test90
+test20
 fix21
 linux-fix
 ```
@@ -2148,7 +2148,7 @@ The conventional interrupt result used in the relevant path is:
 130
 ```
 
-The test96 work ensured the outer flow preserved that signal instead of converting it into ordinary failure handling.
+The test26 work ensured the outer flow preserved that signal instead of converting it into ordinary failure handling.
 
 ---
 
@@ -2183,13 +2183,13 @@ It should not change:
 - route ownership;
 - manifest state.
 
-Test91/92, test74, and test98 are examples of this class.
+Test21/22, test4, and test28 are examples of this class.
 
 ---
 
 # 121. Zero-Count Section Suppression
 
-Test98 refined report presentation so discovered-package sections with no records were omitted.
+Test28 refined report presentation so discovered-package sections with no records were omitted.
 
 This reduces noise while keeping the underlying data model unchanged.
 
@@ -2721,14 +2721,14 @@ or at least a reproducible targeted control that future revisions can rerun.
 | **test34** | ZIP resource limits |
 | **test39–40** | Deep recovery/resume/manifests review |
 | **test44 review** | Audit-calibration correction |
-| **test74** | Presentation-only `--help` cleanup |
-| **test90** | Final RC-series baseline |
-| **test91–92** | Presentation-only cleanup |
-| **test93–94** | Self-Test cleanup |
-| **test95** | Deny-by-default coverage + Sharpen preservation |
-| **test96** | Ctrl+C / interrupt recovery fix |
-| **test97** | Dead-code, generated Repeater, historical wording, `finally` cleanup |
-| **test98** | Final presentation-only zero-count output cleanup |
+| **test4** | Presentation-only `--help` cleanup |
+| **test20** | Final RC-series baseline |
+| **test21–92** | Presentation-only cleanup |
+| **test23–94** | Self-Test cleanup |
+| **test25** | Deny-by-default coverage + Sharpen preservation |
+| **test26** | Ctrl+C / interrupt recovery fix |
+| **test27** | Dead-code, generated Repeater, historical wording, `finally` cleanup |
+| **test28** | Final presentation-only zero-count output cleanup |
 
 The stable public release identity remains:
 
