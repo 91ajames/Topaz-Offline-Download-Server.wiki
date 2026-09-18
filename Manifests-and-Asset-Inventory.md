@@ -6,7 +6,7 @@ The manifests are generated and maintained by the **[Offline Download Creator](O
 
 ---
 
-# 1. Current Documentation Baseline
+# 1. Current Release Baseline
 
 This page documents the manifest and inventory model used by the current project baseline:
 
@@ -90,11 +90,7 @@ At a high level:
 
 The **Manifest Index** acts as an integrity-aware reference point for the generated manifest set.
 
-A current release may use a filename such as:
-
-```text
-Topaz_Offline_Download_Creator_Manifest_Index.v2.json
-```
+The exact generated filename is defined by the current Creator release and should not be treated as a permanent public interface.
 
 The index is intended to tell the project:
 
@@ -214,7 +210,7 @@ The Verifier therefore treats manifest loading itself as an integrity-sensitive 
 
 # 9. Server Assets
 
-The **Server Assets** manifest represents assets that are part of the local server’s usable known state.
+The **Server Assets** manifest represents assets that are part of the local server's usable known state.
 
 This is the manifest role most directly tied to the Repeater.
 
@@ -388,7 +384,7 @@ Discovered Assets:
     expected recovery provenance missing
 ```
 
-Whether this is valid depends on the record’s origin and schema role.
+Whether this is valid depends on the record's origin and schema role.
 
 The key rule is:
 
@@ -536,9 +532,9 @@ A repository can have hundreds of logical aliases without storing hundreds of du
 
 ---
 
-# 23. Known Build 262 Inventory Scale
+# 23. Build 262 Inventory Scale
 
-The current project lineage has operated with a large inventory, including hundreds of logical entries and hundreds of unique physical files.
+The current project lineage operates with a large inventory containing hundreds of logical entries and hundreds of unique physical files.
 
 The exact counts can change as:
 
@@ -547,7 +543,7 @@ The exact counts can change as:
 - inventory is updated;
 - recovered resources are incorporated.
 
-For this reason, the wiki should treat counts as **release-specific metadata**, not permanent architectural constants.
+For this reason, counts are **release-specific metadata**, not permanent architectural constants.
 
 ---
 
@@ -716,7 +712,7 @@ A mismatch means the file is not the expected authoritative content.
 
 # 31. Authoritative vs. Measured Hashes
 
-The manifest model should distinguish between:
+The manifest model distinguishes between:
 
 ```text
 authoritative expected SHA-256
@@ -923,7 +919,7 @@ In that case, the manifest can preserve:
 - archive validation;
 - recovery history.
 
-The documentation should not label such a measured hash as authoritative if it was created only after recovery.
+A measured hash created only after recovery is not an authoritative preexisting hash.
 
 ---
 
@@ -1014,7 +1010,7 @@ Possible explanations:
 
 Unknown files should be reported separately from trusted inventory.
 
-The project can maintain unknown-file or collision reporting so that unexpected physical content is visible without automatically deleting it.
+The project can maintain unknown-file or collision reporting so unexpected physical content is visible without automatically deleting it.
 
 This preserves evidence during troubleshooting.
 
@@ -1024,13 +1020,7 @@ This preserves evidence during troubleshooting.
 
 The manifest schema can evolve.
 
-A version marker such as:
-
-```text
-v2
-```
-
-can help the project determine which loading and validation rules apply.
+A schema-version marker allows the project to determine which loading and validation rules apply.
 
 Schema versioning allows the Creator to migrate old state deliberately rather than guessing.
 
@@ -1130,7 +1120,7 @@ The project therefore needs explicit consistency checks and reconciliation.
 
 # 54. Trusted Discovered Records
 
-A discovered record can be considered trusted only when it satisfies the current project’s required evidence.
+A discovered record can be considered trusted only when it satisfies the current project's required evidence.
 
 That can include:
 
@@ -1435,7 +1425,7 @@ If doing so:
 
 # 71. Manifest Integrity and JSON Formatting
 
-Changing only whitespace or key order can still alter the file’s SHA-256.
+Changing only whitespace or key order can still alter the file's SHA-256.
 
 Therefore, even a semantically equivalent manual JSON formatting change can invalidate a manifest integrity check.
 
@@ -1471,9 +1461,9 @@ Do not substitute a report for the actual manifest state.
 
 ---
 
-# 74. SHA-256 Repair Report
+# 74. SHA-256 Repair Reporting
 
-The project can generate SHA-256 repair-oriented data, for example a repair JSON report.
+The project can generate SHA-256 repair-oriented report data.
 
 Such a report can identify assets requiring repair but does not replace:
 
@@ -1891,7 +1881,7 @@ If a recovered asset exists physically and appears in Server Assets but expected
 - rerun Creator reconciliation;
 - verify current schema expectations.
 
-The correct state depends on the asset’s origin.
+The correct state depends on the asset's origin.
 
 ---
 
@@ -2061,9 +2051,9 @@ A simplified recovered-asset state model:
                   └────────┬────────┘
                            │
                            ▼
-                  ┌─────────────────┐
-                  │ Recover Candidate│
-                  └────────┬────────┘
+                  ┌──────────────────┐
+                  │Recover Candidate │
+                  └────────┬─────────┘
                            │
                            ▼
                   ┌─────────────────┐
