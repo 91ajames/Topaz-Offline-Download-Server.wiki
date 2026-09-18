@@ -6,7 +6,7 @@ This workflow connects the **[HTTPS Server / Repeater](HTTPS-Server-and-Repeater
 
 ---
 
-# 1. Current Documentation Baseline
+# 1. Current Release Baseline
 
 This page documents dynamic recovery behavior for the current project baseline:
 
@@ -200,7 +200,7 @@ Possible unrelated traffic includes:
 - cloud APIs;
 - unrelated web requests.
 
-The recovery system should only process requests that fall within the project’s approved offline-resource scope.
+The recovery system should only process requests that fall within the project's approved offline-resource scope.
 
 Therefore:
 
@@ -214,7 +214,7 @@ automatic recovery candidate
 
 # 9. Approved Unknown Request
 
-A request becomes a meaningful recovery candidate only after it satisfies the project’s routing/discovery rules.
+A request becomes a meaningful recovery candidate only after it satisfies the project's routing/discovery rules.
 
 Conceptually:
 
@@ -372,7 +372,7 @@ A redirect can change:
 - path;
 - protocol.
 
-Safe recovery must preserve the project’s approved trust policy across those transitions.
+Safe recovery must preserve the project's approved trust policy across those transitions.
 
 ---
 
@@ -457,7 +457,7 @@ This supports:
 
 # 20. Candidate SHA-256
 
-The project calculates the recovered file’s SHA-256.
+The project calculates the recovered file's SHA-256.
 
 This gives the project a stable fingerprint for the exact recovered bytes.
 
@@ -487,7 +487,7 @@ Known before retrieval and used to authenticate expected bytes.
 
 Calculated after recovery and used to identify/preserve the recovered bytes for future verification.
 
-The wiki should not confuse these two trust histories.
+These two trust histories are distinct and should not be conflated.
 
 ---
 
@@ -1359,15 +1359,11 @@ Reports help explain what happened during the Creator run.
 
 # 66. Found Repair Report
 
-A repair/report file can be referenced by the Creator to show where detailed SHA-256 repair information was written.
+The Creator can identify the generated report containing detailed SHA-256 repair information.
 
-For example, the project may produce a report such as:
+The exact report filename is defined by the current release and can change as the generated reporting format evolves.
 
-```text
-Topaz_Offline_Download_Creator_SHA256_Repair.json
-```
-
-The exact filename should match the current generated release.
+The report can provide additional detail about assets involved in repair or recovery without replacing the trusted manifest state.
 
 ---
 
@@ -1761,7 +1757,7 @@ Investigate:
 - stale manifest;
 - stale Repeater/generated package.
 
-A “fixed” report label should never override an actual integrity failure.
+A `fixed` report label should never override an actual integrity failure.
 
 ---
 
@@ -2106,7 +2102,7 @@ For each recovered resource:
 
 # 104. Recovery Regression Checklist
 
-For release engineering:
+For release validation:
 
 - [ ] Unknown approved request generates correct recovery record.
 - [ ] Unapproved request does not enter recovery.
@@ -2114,18 +2110,18 @@ For release engineering:
 - [ ] HTTP alias is preserved.
 - [ ] HTTPS-to-HTTP downgrade is rejected when not allowed.
 - [ ] HTML/error content is rejected.
-- [ ] partial files do not cross unsafe source boundaries.
-- [ ] recovery SHA-256 is calculated correctly.
+- [ ] Partial files do not cross unsafe source boundaries.
+- [ ] Recovery SHA-256 is calculated correctly.
 - [ ] Discovered Assets write succeeds.
 - [ ] Server Assets write succeeds.
-- [ ] simulated first-write-only failure is recoverable.
-- [ ] retry repairs one-sided manifest state.
+- [ ] Simulated first-write-only failure is recoverable.
+- [ ] Retry repairs one-sided manifest state.
 - [ ] Error.txt is not falsely marked fixed.
-- [ ] duplicate rerun remains idempotent.
+- [ ] Duplicate rerun remains idempotent.
 - [ ] Verifier accepts completed recovery.
 - [ ] Verifier rejects incomplete recovery.
 - [ ] Creator regeneration preserves valid recovered state.
-- [ ] current Repeater serves the recovered asset after restart.
+- [ ] Current Repeater serves the recovered asset after restart.
 
 ---
 
