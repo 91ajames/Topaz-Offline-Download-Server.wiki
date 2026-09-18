@@ -6,228 +6,231 @@ For system design, see **[Architecture / How It Works](Architecture-and-How-It-W
 
 ---
 
-# 1. Purpose of This Page
+# 1. Compatibility Overview
 
-Compatibility in the Topaz Offline Download Server is broader than simply asking:
+Compatibility with the Topaz Offline Download Server involves more than whether an application launches.
 
-```text
-Does the application launch?
-```
-
-A useful compatibility result must answer several different questions:
+For a Topaz application to use the offline repository successfully, the required path generally looks like:
 
 ```text
-Can the application request its models?
-        │
-        ▼
-Are those requests routed to the local server?
-        │
-        ▼
-Does the repository contain the requested resources?
-        │
-        ▼
-Does HTTPS/TLS work correctly?
-        │
-        ▼
-Are the local assets accepted by the application?
-        │
-        ▼
-Can missing resources be discovered and recovered?
+Topaz application starts
+        ↓
+Application requests model/resource
+        ↓
+Topaz hostname resolves to local server
+        ↓
+Local HTTPS connection succeeds
+        ↓
+Repeater recognizes the route
+        ↓
+Required asset exists in repository
+        ↓
+Asset passes repository integrity requirements
+        ↓
+Application accepts locally served resource
 ```
 
-For that reason, this page distinguishes between:
+A version can therefore be compatible at one layer while still exposing a missing resource, new route, or other requirement at another.
 
-- application versions explicitly tested;
-- application generations observed during development;
-- legacy model infrastructure;
-- hostnames known to be used by supported Topaz software;
-- versions that have not yet been fully verified.
+The current stable offline-server baseline documented on this page is:
 
-This is a **living compatibility document**.
-
-A version should not be promoted to fully verified merely because one model request succeeded.
+```text
+Topaz Offline Download Creator
+Version: 7.0.3
+Build:   262
+```
 
 ---
 
 # 2. Compatibility Status Definitions
 
-The following terms should be used consistently throughout this wiki.
+The following terms are used throughout this page.
 
 ## Verified
 
-A version has completed the intended offline workflow, including the applicable portions of:
+The exact application version has completed the applicable offline workflow against the current project architecture, including representative runtime model/resource requests.
 
-- Creator generation;
-- repository download;
-- SHA-256 verification;
-- certificate setup;
-- hostname routing;
-- local HTTPS serving;
-- application model requests;
-- recovery testing where needed.
+A **Verified** result can include:
 
-A **Verified** status should be reserved for versions with direct runtime evidence.
+- repository verification;
+- local hostname routing;
+- local HTTPS;
+- representative model requests;
+- application acceptance of local resources;
+- recovery/reverification where required.
+
+Verified does not mean that every possible application feature has been exhaustively exercised.
 
 ---
 
 ## Tested
 
-The application has been run against the local server and important model-delivery behavior has been exercised, but the full feature/model surface may not have been tested.
+The exact application version was directly involved in project testing and important model-delivery behavior was exercised.
 
-Example:
-
-```text
-Application starts
-+
-multiple models served locally
-+
-no known critical failure
-=
-Tested
-```
-
-This is stronger than merely observing traffic, but weaker than a full compatibility claim.
+This is stronger than simply observing traffic, but the test may not have covered every feature or model family.
 
 ---
 
 ## Observed
 
-Traffic, URLs, model names, manifests, or other application behavior from that version or generation has been captured and incorporated into development.
+Relevant application behavior has been seen, such as:
 
-An observed version is **not automatically verified**.
+- model requests;
+- hostnames;
+- URLs;
+- resource names;
+- application-specific traffic.
+
+Observed behavior does not by itself establish full version compatibility.
 
 ---
 
 ## Legacy
 
-The project includes handling for infrastructure associated with an older Topaz product or application generation.
+The project preserves infrastructure associated with an older Topaz application generation.
 
-Legacy support may include:
+Legacy support can include:
 
-- historical hostnames;
-- older URL layouts;
+- older hostnames;
+- historical URL layouts;
 - preserved model files;
-- compatibility aliases;
-- older application-specific resources.
-
-A legacy entry does not imply that every version from that product generation has been tested.
+- request aliases;
+- compatibility mappings.
 
 ---
 
 ## Partial
 
-Some important functionality works, but one or more known limitations remain.
-
-A partial entry should include an explanation of what is known to work and what remains unverified or unsupported.
+Important functionality works, but one or more known limitations remain.
 
 ---
 
 ## Not Yet Verified
 
-The project contains relevant infrastructure or assets, but the specific application version has not completed a current end-to-end compatibility test.
+The project contains relevant infrastructure or resources, but the exact application version has not completed the current end-to-end validation process.
 
-This is the correct status when evidence is incomplete.
+A version that is not yet verified should not automatically be interpreted as unsupported.
 
 ---
 
 # 3. Current Compatibility Summary
 
-The following versions and product generations have been part of the project's development and test history.
+The following application versions and generations are established project reference points for Build 262.
 
-> **Important:** This table describes known project coverage. It should be updated after each release-validation cycle. A specific version should only be marked **Verified** when that exact version has completed the required runtime testing.
-
-| Application / Generation | Version or Range | Current Documentation Status | Notes |
+| Application / Generation | Version or Range | Current Status | Notes |
 | --- | --- | --- | --- |
-| **Topaz Gigapixel** | 1.3.1 | Tested / Historical Reference | Explicitly represented in project testing and inventory work. |
-| **Topaz Gigapixel** | Later 8.x-era generation | Observed | Later-generation model and telemetry behavior has been part of project development. Exact per-release validation should be recorded separately. |
-| **Topaz Photo AI** | 1.6.1 | Tested / Historical Reference | Explicitly represented in project testing and inventory work. |
-| **Topaz Photo AI** | Later 8.x-era generation | Observed | Later-generation application/model behavior has been examined. Exact per-release validation should be tracked individually. |
-| **Topaz Video** | 1.6.1 | Tested / Historical Reference | Explicitly represented in project development and model infrastructure work. |
-| **Topaz Sharpen AI** | 4.1.0 | Tested / Historical Reference | Explicitly represented in project testing, including model-download behavior. |
-| **Legacy Gigapixel / image-model infrastructure** | Older 4.x / 1.x-era behavior | Legacy | Older request layouts and model-delivery infrastructure remain relevant to repository coverage. |
-| **Legacy Video / VEAI infrastructure** | Historical generations | Legacy | The project preserves support for older video-model hostname and request patterns where represented by the inventory. |
-
-The current documentation baseline is **Topaz Offline Download Creator 7.0.3, Build 262**.
+| **Topaz Gigapixel** | 1.3.1 | Verified reference | Explicitly represented in project testing and current repository coverage. |
+| **Topaz Gigapixel** | Legacy 8.x line | Legacy / Observed | The Gigapixel 8.x line is **older** than the later reset 1.x generation. |
+| **Topaz Photo AI** | 1.6.1 | Verified reference | Explicitly represented in project testing and inventory work. |
+| **Topaz Photo AI** | Later application generations | Observed | Later Photo AI model/traffic behavior has been examined; exact point-release status remains version-specific. |
+| **Topaz Video** | 1.6.1 | Verified reference | Explicitly represented in project development and video-model coverage. |
+| **Topaz Sharpen AI** | 4.1.0 | Verified reference | Explicitly represented in project testing, including HTTP-to-HTTPS model behavior. |
+| **Legacy image-model infrastructure** | Older generations | Legacy | Older model hosts, URL layouts, and preserved assets remain represented where required. |
+| **Legacy Video Enhance AI / VEAI infrastructure** | Historical generations | Legacy | Historical VEAI model hosts and request patterns remain represented where preserved. |
 
 ---
 
-# 4. Current Release Validation Matrix
+# 4. Important Gigapixel Version-Numbering Note
 
-**Current Offline Server Release:** 7.0.3 (262)  
-**Documentation Baseline:** Build 262  
-**Compatibility Matrix Updated:** 2026-09-17
+Gigapixel's product numbering changed.
 
-The following application versions are established project reference points for Build 262 documentation.
-
-| Topaz Application | Exact Version | Coverage | Repository / Integrity | HTTPS / Local Serving | Status |
-| --- | --- | --- | --- | --- | --- |
-| **Gigapixel** | 1.3.1 | Direct project testing and inventory coverage | Covered by the verified repository model | Supported by the local HTTPS architecture | Verified reference |
-| **Photo AI** | 1.6.1 | Direct project testing and inventory coverage | Covered by the verified repository model | Supported by the local HTTPS architecture | Verified reference |
-| **Topaz Video** | 1.6.1 | Direct project testing and video-model coverage | Covered by the verified repository model | Supported by the local HTTPS architecture | Verified reference |
-| **Sharpen AI** | 4.1.0 | Direct project testing, including HTTP-to-HTTPS model behavior | Covered by the verified repository model | Supported, including preserved request aliases where required | Verified reference |
-| **Gigapixel / Photo AI** | Later 8.x-era generations | Later-generation model and telemetry behavior incorporated into development | Supported by current manifest/recovery architecture | Supported by current HTTPS/hostname architecture | Supported generation |
-| **Legacy image-model infrastructure** | Older 4.x / 1.x-era behavior | Preserved for historical compatibility | Covered where assets exist in the repository | Preserved through legacy host/path handling | Legacy supported |
-| **Legacy VEAI infrastructure** | Historical generations | Preserved video-model host and route behavior | Covered where assets exist in the repository | Preserved through legacy VEAI host/path handling | Legacy supported |
-
-This matrix describes the compatibility baseline represented by Build 262. Exact point releases introduced after this baseline should still be recorded separately when they add new model URLs, hosts, resources, or behaviors.
-
-A useful per-version record remains:
+The historical order relevant to this project is:
 
 ```text
-Application:
-Version:
-Operating System:
-Offline Server Release: 7.0.3 (262)
-Repository Verification: PASS / FAIL
-HTTPS Serving: PASS / FAIL
-Offline Model Use: PASS / FAIL
-Recovery Required: Yes / No
-Recovery Result: PASS / FAIL / Not required
-Final Status:
+Gigapixel 8.x
+      ↓
+older / legacy generation
+
+later product-number reset
+      ↓
+Gigapixel 1.x
+```
+
+Therefore:
+
+> **Gigapixel 8.x is older than the later Gigapixel 1.x generation.**
+
+The lower `1.x` number does **not** mean that the 1.x generation predates Gigapixel 8.x.
+
+This distinction is important when interpreting historical inventory, request behavior, and compatibility notes.
+
+The exact tested Gigapixel reference currently documented by the project is:
+
+```text
+Gigapixel 1.3.1
 ```
 
 ---
 
-# 5. Why Exact Versions Matter
+# 5. Current Build 262 Validation Matrix
 
-Topaz applications can change model-delivery behavior between releases.
+| Topaz Application | Exact Version / Generation | Repository Coverage | Local HTTPS / Serving | Status |
+| --- | --- | --- | --- | --- |
+| **Gigapixel** | 1.3.1 | Covered by current repository and integrity model | Supported | Verified reference |
+| **Gigapixel** | Legacy 8.x line | Preserved where legacy assets/routes exist | Supported where mapped | Legacy / Observed |
+| **Photo AI** | 1.6.1 | Covered by current repository and integrity model | Supported | Verified reference |
+| **Photo AI** | Later application generations | Covered where required assets/routes have been identified | Supported by current architecture | Observed |
+| **Topaz Video** | 1.6.1 | Covered by current video repository infrastructure | Supported | Verified reference |
+| **Sharpen AI** | 4.1.0 | Covered, including known legacy request behavior | Supported, including required aliases | Verified reference |
+| **Legacy image infrastructure** | Historical generations | Covered where preserved assets exist | Supported where routes are represented | Legacy |
+| **Legacy VEAI infrastructure** | Historical generations | Covered where preserved video assets exist | Supported through legacy host/path handling | Legacy |
 
-A version change may alter:
+These entries describe the compatibility baseline represented by **Build 262**.
 
-- model filenames;
-- model versions;
-- hostnames;
-- URL paths;
-- redirect behavior;
-- request ordering;
-- configuration endpoints;
-- model packaging;
-- archive layout;
-- application-specific support files.
+A later application point release can still introduce:
+
+- a new model;
+- a new hostname;
+- a new URL;
+- a new archive;
+- a changed redirect;
+- a new supporting resource.
+
+Such a change may require dynamic discovery and recovery even when the application remains compatible with the overall server architecture.
+
+---
+
+# 6. Why Exact Versions Matter
+
+Topaz application behavior can change between releases.
+
+A version update can alter:
+
+```text
+model filenames
+model revisions
+hostnames
+URL paths
+redirect behavior
+request ordering
+support files
+archive layouts
+configuration endpoints
+```
 
 Therefore:
 
 ```text
-Product name matches
-       ≠
-Network behavior is identical
+same Topaz product
+        ≠
+identical model-delivery behavior
 ```
 
 and:
 
 ```text
-Version N works
-       ≠
-Every later version automatically works
+one version works
+        ≠
+every later version automatically works
 ```
 
-The project is designed to recover previously unknown resources, but compatibility should still be documented per meaningful application generation.
+The dynamic recovery system helps the repository adapt to newly observed resources, but exact application compatibility remains version-specific.
 
 ---
 
-# 6. Known Topaz Model and Service Hostnames
+# 7. Known Topaz Hostnames
 
-The project has handled Topaz infrastructure including:
+The project has handled model/support infrastructure involving:
 
 ```text
 models.topazlabs.com
@@ -239,173 +242,140 @@ et.topazlabs.com
 api.topaz-labs.net
 ```
 
-These hostnames may serve different roles depending on:
+Not every application uses every hostname.
 
-- application;
-- application generation;
-- resource type;
-- redirect behavior;
-- historical infrastructure.
-
-Do not assume that every application uses every hostname.
+Different Topaz products and generations can use different combinations of hosts and URL layouts.
 
 ---
 
-# 7. Hostname Compatibility Table
+# 8. Hostname Roles
 
-The following table documents the host families known to the project.
+| Hostname | General Role |
+| --- | --- |
+| `models.topazlabs.com` | General Topaz model-delivery infrastructure used by multiple application generations. |
+| `image-models.topazlabs.com` | Image-model delivery associated with image-processing products and generations. |
+| `models-r2.topazlabs.com` | Additional model/object delivery infrastructure used by portions of the Topaz ecosystem. |
+| `video-models.topazlabs.com` | Video-model delivery infrastructure. |
+| `veai-models.topazlabs.com` | Historical Video Enhance AI / VEAI model infrastructure. |
+| `et.topazlabs.com` | Supporting Topaz application/service traffic represented by project observations. |
+| `api.topaz-labs.net` | API/support-resource traffic represented in project infrastructure. |
 
-| Hostname | General Role in Project | Notes |
-| --- | --- | --- |
-| `models.topazlabs.com` | General Topaz model delivery | Used by multiple generations of Topaz model infrastructure. |
-| `image-models.topazlabs.com` | Image-model delivery | Relevant to image-focused Topaz applications and model generations. |
-| `models-r2.topazlabs.com` | Newer model/object delivery | Represents later infrastructure used by parts of the Topaz ecosystem. |
-| `video-models.topazlabs.com` | Video model delivery | Associated with Topaz video-model infrastructure. |
-| `veai-models.topazlabs.com` | Legacy Video Enhance AI model delivery | Important for historical VEAI compatibility and preserved assets. |
-| `et.topazlabs.com` | Supporting application/service traffic | Included because some Topaz application behavior references this host. |
-| `api.topaz-labs.net` | API/supporting resource traffic | Used by portions of Topaz application infrastructure represented by the project. |
+A known hostname does **not** mean that every path on the hostname is locally served.
 
-A hostname being known to the project does **not** mean that every path on that host is mirrored.
-
-The Server Repeater only serves routes represented by the project's known and recovered state.
+The Repeater serves only routes represented by the current known or recovered project state.
 
 ---
 
-# 8. Hostname vs. Application Version
+# 9. Hostname Changes Across Generations
 
-Applications can migrate between infrastructure over time.
+Topaz applications can migrate between infrastructure over time.
 
-A simplified example might look like:
+Conceptually:
 
 ```text
 Older application generation
-        │
-        ▼
+        ↓
 legacy model host
-        │
-        ▼
-historical model path
+        ↓
+historical URL layout
 ```
 
-while a newer generation may use:
+while a later generation may use:
 
 ```text
-Newer application generation
-        │
-        ▼
-newer model host / object store
-        │
-        ▼
-newer path or redirect layout
+Later application generation
+        ↓
+different model host
+        ↓
+different route or object layout
 ```
 
-The Topaz Offline Download Server preserves compatibility by tracking the request identity rather than assuming one permanent download host.
+The offline server therefore preserves request identity instead of assuming that every Topaz product permanently uses one host.
 
 ---
 
-# 9. Topaz Gigapixel
+# 10. Topaz Gigapixel
 
-## Known Project Coverage
+Gigapixel is one of the primary applications represented by the offline repository.
 
-Topaz Gigapixel has been one of the primary applications represented by the offline repository.
+Known project coverage includes:
 
-Documented project history includes:
+```text
+Gigapixel 1.3.1
+Legacy Gigapixel 8.x behavior
+Older image-model infrastructure
+```
 
-- **Gigapixel 1.3.1**
-- later **8.x-era** application/model behavior
-- legacy Gigapixel model infrastructure
+Again, the version chronology is:
 
-The project has also preserved compatibility with older image-model delivery patterns used by previous Gigapixel generations.
+```text
+legacy 8.x
+      ↓
+later reset 1.x generation
+```
+
+The 8.x line should not be described as newer than Gigapixel 1.x.
 
 ---
 
-## Resource Types
+## Gigapixel Resource Coverage
 
-Gigapixel can require resources such as:
+Depending on application version and selected enhancement model, Gigapixel can request:
 
 - AI model files;
 - model metadata;
-- configuration data;
-- supporting archives;
-- resources shared with other Topaz image applications.
+- configuration files;
+- supporting resources;
+- assets shared with other Topaz image applications.
 
-Exact resources vary by version and selected processing model.
+A successful application launch does not prove that every model family is already represented locally.
 
 ---
 
-## Compatibility Considerations
+## Representative Gigapixel Test
 
-When testing a Gigapixel release, exercise more than one processing model if possible.
-
-A single successful upscale does not necessarily prove that every model family is present.
-
-Recommended coverage includes:
+A practical offline test can exercise more than one available model:
 
 ```text
-Application launch
-        ↓
-Select model A
-        ↓
-Confirm local request
-        ↓
-Select model B
-        ↓
-Confirm local request
-        ↓
-Change scale / feature where applicable
-        ↓
-Observe whether additional resources are requested
+Launch Gigapixel
+      ↓
+Select first AI model
+      ↓
+Confirm local request succeeds
+      ↓
+Select another model
+      ↓
+Confirm local request succeeds
+      ↓
+Watch Repeater for unknown resources
 ```
 
-Any unresolved request should be processed through the normal discovery workflow rather than manually copied into the repository.
+If Gigapixel requests an unknown in-scope resource, use the standard recovery workflow.
 
 ---
 
-## Gigapixel Version Record Template
+# 11. Topaz Photo AI
+
+Known project coverage includes:
 
 ```text
-Application:           Topaz Gigapixel
-Version:
-Operating System:
-Date tested:
-
-Application launch:    PASS / FAIL
-Certificate/TLS:       PASS / FAIL
-Local hostname route:  PASS / FAIL
-Known model serving:   PASS / FAIL
-Additional model test: PASS / FAIL
-Unknown requests:      None / List
-Recovery required:     Yes / No
-Final verification:    PASS / FAIL
-
-Status:
-Notes:
+Photo AI 1.6.1
 ```
 
----
+as an explicit project reference version.
 
-# 10. Topaz Photo AI
+Later Photo AI application/model behavior has also been observed during development.
 
-## Known Project Coverage
-
-Topaz Photo AI is represented in the repository and development history.
-
-Documented project coverage includes:
-
-- **Photo AI 1.6.1**
-- later **8.x-era** application/model behavior
-- shared image-model infrastructure used across Topaz image products
-
-Photo AI can exercise a wide range of models because one application can perform several different enhancement tasks.
+Photo AI can exercise several independent AI subsystems, so compatibility cannot be established merely by opening an image.
 
 ---
 
-## Resource Types
+## Photo AI Resource Types
 
-Depending on version and features used, Photo AI may request resources associated with:
+Depending on the application version and workflow, Photo AI can request resources related to:
 
 - denoise;
-- sharpen;
+- sharpening;
 - upscale;
 - face recovery;
 - subject detection;
@@ -413,13 +383,11 @@ Depending on version and features used, Photo AI may request resources associate
 - model metadata;
 - supporting configuration.
 
-Therefore, compatibility testing should exercise more than simply opening the program.
-
 ---
 
-## Recommended Photo AI Test Coverage
+## Representative Photo AI Test
 
-A useful compatibility test should include several operations where available:
+Where available:
 
 ```text
 Open image
@@ -428,653 +396,516 @@ Open image
    ├── Sharpen
    ├── Upscale
    ├── Face recovery
-   └── Other AI-dependent feature
+   └── Other AI-dependent operation
 ```
 
-Watch the Server Repeater for previously unknown requests.
-
-A Photo AI version should not be marked fully verified if only one feature has been tested while several other AI subsystems remain untouched.
+The purpose is to exercise different model families rather than testing only application startup.
 
 ---
 
-## Photo AI Version Record Template
+# 12. Topaz Video
+
+Known project coverage includes:
 
 ```text
-Application:           Topaz Photo AI
-Version:
-Operating System:
-Date tested:
-
-Application launch:    PASS / FAIL
-Certificate/TLS:       PASS / FAIL
-Local hostname route:  PASS / FAIL
-Denoise model:         PASS / FAIL / Not tested
-Sharpen model:         PASS / FAIL / Not tested
-Upscale model:         PASS / FAIL / Not tested
-Face model:            PASS / FAIL / Not tested
-Other models:          PASS / FAIL / Not tested
-Unknown requests:      None / List
-Recovery required:     Yes / No
-Final verification:    PASS / FAIL
-
-Status:
-Notes:
+Topaz Video 1.6.1
 ```
 
----
+along with historical video-model and VEAI infrastructure.
 
-# 11. Topaz Video
-
-## Known Project Coverage
-
-The project includes Topaz video-model infrastructure and documented testing involving:
-
-- **Topaz Video 1.6.1**
-- historical video model delivery
-- older Video Enhance AI / VEAI host infrastructure
-
-Video processing can require large model files and may expose model downloads only when specific enhancement, interpolation, or recovery features are selected.
+Video assets can be significantly larger than image-model resources, making repository integrity and partial-download behavior especially important.
 
 ---
 
-## Resource Types
+## Video Resource Types
 
-Video-related resources may include:
+Video-related resources can include:
 
 - enhancement models;
 - interpolation models;
-- stabilization-related assets;
+- stabilization-related resources;
+- specialized recovery models;
 - model runners;
 - dependency packages;
-- large supporting archives;
-- configuration or metadata files.
-
-Some video resources can be significantly larger than ordinary image-model files.
+- supporting archives;
+- configuration/metadata files.
 
 ---
 
-## Video Download Characteristics
+## Large Video Assets
 
-Large video-model resources make several Downloader behaviors especially important:
+Large files make several project protections particularly important:
 
-- partial-download handling;
-- resume policy;
-- authoritative size checking;
-- SHA-256 checking;
-- retry behavior;
-- free disk space.
+```text
+partial-download handling
+resume policy
+expected size
+SHA-256 validation
+retry handling
+disk-space availability
+```
 
-A large transfer that nearly finishes but contains incorrect bytes must not be treated as valid merely because restarting the entire transfer is inconvenient.
+File size does not weaken the integrity requirement.
 
-Integrity requirements remain the same regardless of file size.
+A multi-gigabyte file with the wrong SHA-256 is still an invalid repository file.
 
 ---
 
-## Recommended Video Test Coverage
+## Representative Video Test
 
-Where supported by the application version, exercise several model families:
+A useful runtime test exercises multiple model families where available:
 
 ```text
 Enhancement
 Interpolation
 Stabilization
-Recovery / specialized model
+Specialized recovery / other model
 ```
 
-Not every feature needs to be tested for every development build, but a release marked **Verified** should include representative coverage across the application features that trigger separate model downloads.
+A **Verified** reference means representative offline model delivery has been exercised; it does not claim exhaustive testing of every application feature.
 
 ---
 
-## Video Version Record Template
+# 13. Legacy Video Enhance AI / VEAI
 
-```text
-Application:           Topaz Video
-Version:
-Operating System:
-Date tested:
-
-Application launch:    PASS / FAIL
-Certificate/TLS:       PASS / FAIL
-Local hostname route:  PASS / FAIL
-Enhancement model:     PASS / FAIL / Not tested
-Interpolation model:   PASS / FAIL / Not tested
-Other model family:    PASS / FAIL / Not tested
-Large-file serving:    PASS / FAIL
-Unknown requests:      None / List
-Recovery required:     Yes / No
-Final verification:    PASS / FAIL
-
-Status:
-Notes:
-```
-
----
-
-# 12. Legacy Topaz Video Enhance AI / VEAI
-
-The project retains awareness of the historical hostname:
+The project preserves awareness of historical infrastructure including:
 
 ```text
 veai-models.topazlabs.com
 ```
 
-This is important because older versions of Topaz Video Enhance AI can use different model-delivery infrastructure than newer Topaz Video generations.
+Older Video Enhance AI releases can use request patterns that differ from later Topaz Video releases.
 
-Legacy support can include:
+Legacy compatibility can therefore depend on preserving:
 
-- old model URLs;
-- older model filenames;
-- historical route layouts;
-- archived model content;
-- request aliases.
+- historical model URLs;
+- old filenames;
+- legacy hostnames;
+- route aliases;
+- archived model files.
 
-A legacy hostname should not be removed from the project merely because a newer application no longer uses it if preserved versions still depend on it.
-
----
-
-# 13. Topaz Sharpen AI
-
-## Known Project Coverage
-
-Project development includes explicit testing involving:
-
-- **Topaz Sharpen AI 4.1.0**
-
-Sharpen AI has also been useful for validating unusual download behavior because some model requests have exposed HTTP/HTTPS relationships that needed to be handled carefully.
+A legacy hostname should not be discarded merely because a later application generation no longer uses it.
 
 ---
 
-## HTTP-to-HTTPS Compatibility
+# 14. Topaz Sharpen AI
 
-A historical application request can appear as:
+Known project coverage includes:
+
+```text
+Sharpen AI 4.1.0
+```
+
+Sharpen AI was also important during development because its model behavior exposed useful HTTP/HTTPS compatibility cases.
+
+---
+
+# 15. Sharpen AI HTTP-to-HTTPS Behavior
+
+A historical Sharpen request can use:
 
 ```text
 HTTP model URL
 ```
 
-while the same resource is available through:
+while the same asset is available through an approved:
 
 ```text
 HTTPS equivalent
 ```
 
-The project can preserve the application's original request identity while preferring the HTTPS source for recovery when an approved HTTPS twin is available.
-
-This means:
-
-```text
-Application compatibility
-        │
-        ├── preserve expected URL relationship
-        │
-        └── avoid unnecessary HTTP trust downgrade
-```
-
-The local Repeater can still answer the application-facing route even when the recovery source used to establish the file is HTTPS.
-
----
-
-## Sharpen AI Version Record Template
-
-```text
-Application:           Topaz Sharpen AI
-Version:
-Operating System:
-Date tested:
-
-Application launch:    PASS / FAIL
-Certificate/TLS:       PASS / FAIL
-Local hostname route:  PASS / FAIL
-Model serving:         PASS / FAIL
-HTTP alias behavior:   PASS / FAIL / Not applicable
-HTTPS recovery source: PASS / FAIL / Not applicable
-Unknown requests:      None / List
-Final verification:    PASS / FAIL
-
-Status:
-Notes:
-```
-
----
-
-# 14. Legacy Image Application Generations
-
-The project has encountered model infrastructure associated with older image-application generations, including older **4.x / 1.x-era** behavior.
-
-Legacy coverage exists because long-term offline preservation is one of the project's goals.
-
-Older applications may differ from modern versions in:
-
-- model filenames;
-- request paths;
-- hostname choice;
-- archive format;
-- expected metadata;
-- TLS behavior.
-
-A modern application passing does not prove that an older application still works, and the reverse is also true.
-
-Legacy testing should therefore be recorded separately.
-
----
-
-# 15. Application-Specific vs. Shared Assets
-
-Not every asset belongs exclusively to one Topaz product.
-
-Some resources can be reused across:
-
-- Gigapixel;
-- Photo AI;
-- Sharpen-related functionality;
-- image-model infrastructure.
+The offline project can preserve the application-facing HTTP identity while preferring HTTPS for acquisition/recovery.
 
 Conceptually:
 
 ```text
-Photo AI URL ────────┐
-                     ├──► Shared physical model
-Gigapixel URL ───────┤
-                     │
-Legacy image URL ────┘
-```
-
-The project can therefore contain:
-
-```text
-multiple logical records
+Sharpen requests HTTP route
         ↓
-one physical file
+project knows approved HTTPS twin
+        ↓
+asset acquired through HTTPS
+        ↓
+asset validated
+        ↓
+original HTTP route preserved locally
 ```
 
-This is expected and should not be treated as a duplicate-storage defect when the manifest deliberately maps multiple logical identities to the same valid content.
+This allows compatibility with older application behavior without treating HTTP as the preferred first trust source.
 
 ---
 
-# 16. Version Compatibility Has Multiple Layers
+# 16. Legacy Image Infrastructure
 
-A version can appear compatible at one layer while failing at another.
+Older Topaz image applications can use infrastructure different from current application generations.
 
-## Layer 1 — Application Startup
+Differences can include:
 
-Does the application itself start?
+- model filenames;
+- request paths;
+- hostnames;
+- metadata;
+- archive layout;
+- protocol behavior.
 
-This is largely outside the Offline Download Server's responsibility.
+The project preserves older image-model infrastructure where it is required by the repository and known applications.
+
+A modern application working successfully does not automatically prove a historical version still works, and the reverse is also true.
 
 ---
 
-## Layer 2 — Hostname Resolution
+# 17. Shared Assets
 
-Do supported Topaz model hostnames reach the local server?
+Some assets can be shared between logical application requests.
+
+For example:
 
 ```text
-PASS:
-Topaz hostname → local/LAN server
-
-FAIL:
-Topaz hostname → public server or unresolved address
+Gigapixel logical URL ──┐
+                        │
+Photo AI logical URL ───┼──► same validated physical file
+                        │
+Legacy image URL ───────┘
 ```
 
----
-
-## Layer 3 — TLS
-
-Can the application establish HTTPS with the local Repeater?
+This means:
 
 ```text
-PASS:
-certificate trusted
-+
-correct hostname context
+multiple logical inventory entries
+        ↓
+one unique physical file
 ```
 
----
+That is expected.
 
-## Layer 4 — Route Compatibility
+The project deliberately distinguishes:
 
-Does the Repeater recognize the requested path?
-
----
-
-## Layer 5 — Repository Coverage
-
-Does the requested asset physically exist?
+- logical routes;
+- logical assets;
+- aliases;
+- unique physical files.
 
 ---
 
-## Layer 6 — Integrity
+# 18. Same Filename Does Not Mean Same Asset
 
-Is the asset valid according to the project's trust rules?
+Two requests can use the same filename while representing different resources.
+
+Identity can depend on:
+
+```text
+protocol
+hostname
+URL path
+application family
+expected size
+expected SHA-256
+manifest relationship
+```
+
+Therefore:
+
+```text
+same filename
+      ≠
+automatically same asset
+```
+
+The Repeater and manifests preserve route identity rather than resolving files by filename alone.
 
 ---
 
-## Layer 7 — Application Acceptance
+# 19. Compatibility Has Multiple Layers
 
-Does the application actually consume the locally served resource successfully?
+A version can succeed at one layer and fail at another.
 
----
+## Application Layer
 
-## Layer 8 — Recovery
+Does the application itself start normally?
 
-If the version introduces a new resource, can the project discover, recover, reconcile, and verify it correctly?
-
-A full compatibility statement should consider all applicable layers.
+Application startup is mostly outside the Offline Download Server's responsibility.
 
 ---
 
-# 17. What “Works Offline” Means
+## Hostname Layer
 
-For this project, **offline compatibility** specifically refers to locally serving the model and support resources represented by the repository.
+Do supported Topaz hostnames resolve to the intended local or LAN server?
 
-It does not automatically mean that every unrelated application feature works without Internet access.
+```text
+Topaz hostname
+      ↓
+local/LAN Repeater
+```
 
-A Topaz application may separately require network access for:
+If not, the application never reaches the offline server.
+
+---
+
+## TLS Layer
+
+Can the application establish the expected HTTPS connection?
+
+This depends on:
+
+- certificate trust;
+- hostname handling;
+- SNI;
+- current Repeater TLS state.
+
+---
+
+## Route Layer
+
+Does the Repeater recognize the exact request?
+
+---
+
+## Repository Layer
+
+Does the required physical resource exist?
+
+---
+
+## Integrity Layer
+
+Does the file satisfy the project's applicable integrity requirements?
+
+---
+
+## Application-Acceptance Layer
+
+Does the Topaz application successfully consume the resource returned by the Repeater?
+
+---
+
+## Recovery Layer
+
+If the resource was not known previously, can it be:
+
+```text
+discovered
+recovered
+validated
+reconciled
+verified
+served
+```
+
+correctly?
+
+---
+
+# 20. What “Works Offline” Means
+
+For this project, offline compatibility refers specifically to local delivery of the model and support resources represented by the repository.
+
+It does not automatically mean that every Topaz service works without Internet access.
+
+Separate Topaz functionality can involve:
 
 - account login;
 - licensing;
 - activation;
 - subscription state;
 - update checking;
-- cloud-backed services;
+- cloud services;
 - other vendor APIs.
-
-The Topaz Offline Download Server is not intended to bypass those systems.
 
 Therefore:
 
 ```text
-Model serving works offline
+offline model serving works
         ≠
-Every application service works offline
+every Topaz online service is replaced
 ```
+
+The project is not intended to bypass licensing or activation systems.
 
 ---
 
-# 18. Unknown Requests from a New Version
+# 21. Newer Application Versions
 
-A new Topaz version may request an asset that is not yet represented by the repository.
+A later Topaz release can remain compatible with the server architecture while requesting an asset that is not yet present in the repository.
 
-The expected workflow is:
+Example:
 
 ```text
-New application version
+new application version
         ↓
-Unknown approved request
+same known hostname
         ↓
-Repeater records discovery/error state
+new model URL
         ↓
-Creator recovery workflow
+Repeater records unknown approved request
         ↓
-Candidate source retrieved
+recovery workflow
         ↓
-Integrity/provenance established
+repository expanded
+```
+
+This is not automatically a compatibility failure.
+
+It may simply mean the newer version requires an additional resource.
+
+---
+
+# 22. Unknown Resource Recovery
+
+When a newer application requests an unknown in-scope resource:
+
+```text
+Application request
         ↓
-Discovered and server state reconciled
+Repeater cannot resolve known asset
+        ↓
+Error.txt / discovery state
+        ↓
+Creator rerun with Internet available
+        ↓
+candidate source identified
+        ↓
+asset recovered
+        ↓
+integrity/provenance established
+        ↓
+Server Assets and Discovered Assets reconciled
         ↓
 Verifier run
         ↓
-Application retested
-```
-
-This architecture allows support to evolve without immediately requiring a manually edited inventory.
-
----
-
-# 19. When a New Version Should Be Marked Compatible
-
-Do not mark a version **Verified** based only on:
-
-```text
-application launched
-```
-
-or:
-
-```text
-one model loaded
-```
-
-A useful validation should include:
-
-- application version recorded;
-- operating system recorded;
-- current server build recorded;
-- repository verified before testing;
-- local TLS working;
-- hostname routing working;
-- representative model requests tested;
-- unknown requests reviewed;
-- recovery performed if necessary;
-- Verifier run after recovery;
-- final application retest completed.
-
----
-
-# 20. Recommended Validation Procedure for a New Topaz Version
-
-Use the following process when testing a newly released Topaz application version.
-
-## Step 1 — Record the Environment
-
-Record:
-
-```text
-Topaz application:
-Topaz version:
-Operating system:
-Offline Server release:
-Creator build:
-Test date:
-```
-
----
-
-## Step 2 — Verify the Repository First
-
-Before launching the new application version:
-
-```text
-Run SHA-256 Verifier
+Repeater restarted
         ↓
-Confirm clean state
+application retested
 ```
 
-This creates a known starting point.
-
-If the repository is already inconsistent before testing, later unknown requests cannot be confidently attributed to the new application version.
+A resource is not considered fully integrated merely because a download succeeded.
 
 ---
 
-## Step 3 — Start the Repeater
+# 23. Application Version vs. Repository Completeness
 
-Confirm:
+These are separate concepts.
 
-- certificate status is current;
-- local hostname routing is correct;
-- the Repeater starts without route or TLS failures.
-
----
-
-## Step 4 — Launch the Application
-
-Start the exact version being tested.
-
-Do not upgrade or downgrade during the same compatibility test without recording that change.
-
----
-
-## Step 5 — Exercise Representative Models
-
-Select several AI-dependent features.
-
-The exact features depend on the application.
-
-Examples:
-
-### Gigapixel
-
-```text
-multiple upscale/model selections
-```
-
-### Photo AI
-
-```text
-denoise
-sharpen
-upscale
-face recovery
-```
-
-### Video
-
-```text
-enhancement
-interpolation
-other model family
-```
-
-### Sharpen AI
-
-```text
-multiple sharpen modes/models
-```
-
----
-
-## Step 6 — Observe Repeater Output
-
-Look for:
-
-- successful local asset requests;
-- missing routes;
-- unknown approved assets;
-- HTTP/HTTPS alias behavior;
-- unexpected hosts.
-
----
-
-## Step 7 — Process Unknown Assets
-
-If the application requests an unknown approved asset:
-
-1. close or stop the relevant runtime test;
-2. preserve the error/discovery information;
-3. restore Internet access if necessary;
-4. rerun the Creator;
-5. allow the recovery process to complete;
-6. run the Downloader if required;
-7. run the Verifier;
-8. restart the Repeater;
-9. repeat the application test.
-
----
-
-## Step 8 — Record the Result
-
-Only after the final test should the compatibility table be updated.
-
----
-
-# 21. Compatibility Test Record
-
-A reusable test record:
-
-```text
-============================================================
-Topaz Offline Download Server - Application Compatibility
-============================================================
-
-Application:
-Version:
-Operating System:
-Offline Server release:
-Creator build:
-Date:
-
-Repository verified before test:
-    PASS / FAIL
-
-Certificate / TLS:
-    PASS / FAIL
-
-Hostname routing:
-    PASS / FAIL
-
-Application started:
-    PASS / FAIL
-
-Known local models:
-    PASS / FAIL
-
-Representative features tested:
-    -
-
-Unknown resource requests:
-    None / Details
-
-Recovery required:
-    Yes / No
-
-Recovery completed:
-    PASS / FAIL / Not applicable
-
-Repository verified after recovery:
-    PASS / FAIL / Not applicable
-
-Final application retest:
-    PASS / FAIL
-
-Compatibility status:
-    Verified / Tested / Partial / Observed / Not Yet Verified
-
-Notes:
-```
-
----
-
-# 22. Compatibility Regression Testing
-
-Previously working versions should occasionally be retested after major server changes.
-
-Changes that can justify regression testing include:
-
-- manifest format changes;
-- certificate changes;
-- SNI changes;
-- route ownership changes;
-- HTTP/HTTPS mapping changes;
-- repository migration logic;
-- recovery behavior;
-- Downloader path changes.
-
-A change may preserve compatibility with a current application while accidentally breaking a legacy route.
-
-Regression testing helps prevent that.
-
----
-
-# 23. Cross-Platform Compatibility
-
-Application compatibility and server-platform compatibility are separate questions.
+A Topaz version can be compatible with the architecture but expose an asset not yet present locally.
 
 For example:
 
 ```text
-Topaz application version X
-works against Windows server
+Application version works with Repeater
+        ↓
+one new model is requested
+        ↓
+model is recovered
+        ↓
+same application now has broader offline coverage
 ```
 
-does not automatically prove:
+The application did not necessarily become “supported” only after the recovery; rather, the repository became more complete for that version.
+
+---
+
+# 24. Resource Availability vs. Compatibility
+
+Another important distinction is between:
 
 ```text
-the same environment has been tested
-against Linux server
+compatibility
 ```
 
-The compatibility matrix should record the server operating system where the test was performed.
+and:
 
-Recommended platform labels:
+```text
+source availability
+```
+
+A required resource may be architecturally supported but no longer recoverable from its upstream source.
+
+Example:
+
+```text
+application requests known-compatible resource
+        ↓
+resource not preserved locally
+        ↓
+upstream copy no longer exists
+```
+
+That is fundamentally different from:
+
+```text
+Repeater cannot understand the request
+```
+
+Verified backups are therefore important for long-term compatibility.
+
+---
+
+# 25. Integrity Availability
+
+Not every historical asset necessarily has an externally authoritative SHA-256.
+
+Where authoritative SHA-256 exists:
+
+```text
+expected SHA-256
+      ↓
+primary byte-identity authority
+```
+
+Where it does not, the project can use other evidence such as:
+
+- measured SHA-256;
+- known file size;
+- recovery provenance;
+- ZIP structural validation where appropriate;
+- consistent manifest relationships.
+
+A measured recovery hash is useful for future local consistency, but it should not be misrepresented as an externally authoritative hash if no independent reference existed.
+
+---
+
+# 26. Telemetry and Non-Model Requests
+
+Topaz applications can make network requests unrelated to model delivery.
+
+Examples may include:
+
+- telemetry;
+- analytics;
+- account services;
+- update checks;
+- licensing;
+- API calls;
+- model downloads.
+
+The Offline Download Server does not automatically turn every observed Topaz-related request into repository inventory.
+
+Only requests within the project's approved serving/recovery scope should become model/support assets.
+
+---
+
+# 27. A New Hostname Does Not Automatically Mean a New Model Host
+
+If a new application version contacts an unfamiliar hostname, the hostname needs to be understood before it is added to offline-serving infrastructure.
+
+It could represent:
+
+```text
+model delivery
+support resource
+telemetry
+licensing
+account service
+unrelated API
+```
+
+The project intentionally avoids converting arbitrary application traffic into trusted local routes.
+
+---
+
+# 28. Cross-Platform Server Compatibility
+
+Application compatibility and server-platform compatibility are related but separate.
+
+The server is designed for:
 
 ```text
 Windows
@@ -1082,247 +913,148 @@ Linux
 macOS
 ```
 
-Add exact versions where useful.
+Platform-specific integration can differ because of:
+
+- Python command naming;
+- certificate trust stores;
+- privilege elevation;
+- hosts-file handling;
+- filesystem case sensitivity;
+- launcher format.
+
+A repository that verifies on one platform should retain the same asset integrity, but platform-specific serving behavior still needs the appropriate local setup.
 
 ---
 
-# 24. Windows Testing
+# 29. Windows
 
-Windows has historically been an important development and test platform for the project.
+Windows has been a primary project development and validation environment.
 
-When recording a Windows result, include:
+Relevant compatibility areas include:
 
-```text
-Windows version
-Python version
-Topaz application version
-Creator build
-```
-
-If the exact operating-system build affects certificate or networking behavior, record it in the test notes.
-
----
-
-# 25. Linux Testing
-
-Linux compatibility primarily concerns the server-side tools because Topaz desktop applications are normally run on their supported client platforms.
-
-Relevant Linux server validation includes:
-
-- Creator execution;
-- Downloader execution;
-- Verifier execution;
-- Repeater startup;
-- certificate trust installation;
-- privilege dropping;
-- LAN serving;
-- hostname routing.
-
-Record the Linux distribution and release used for testing.
-
----
-
-# 26. macOS Testing
-
-macOS testing should cover:
-
-- Creator execution;
-- Downloader execution;
-- Verifier execution;
-- generated `.command` launcher;
+- Python execution;
+- generated `.bat` launcher;
 - certificate installation;
-- certificate trust;
-- Server Repeater;
-- local application requests where applicable.
-
-Record the macOS release and processor architecture when relevant.
+- UAC behavior;
+- local hosts/network setup;
+- Downloader;
+- Verifier;
+- Repeater;
+- supported Topaz application runtime.
 
 ---
 
-# 27. CPU / Architecture Considerations
+# 30. Linux
 
-Some Topaz model packages or application components can vary depending on platform or hardware capability.
+Linux support primarily concerns running the offline-server toolchain.
 
-Where an inventory distinguishes platform-specific assets, compatibility notes should record relevant architecture information such as:
+Relevant areas include:
+
+- `python3`;
+- Downloader;
+- Verifier;
+- Repeater;
+- generated shell launcher;
+- system certificate installation;
+- trust-store refresh;
+- `sudo` ordering;
+- privilege drop;
+- LAN serving.
+
+Normal Repeater operation should not require leaving the entire server running as root.
+
+---
+
+# 31. macOS
+
+macOS support includes:
+
+- Python 3 execution;
+- Downloader;
+- Verifier;
+- Repeater;
+- generated `.command` launcher;
+- certificate trust installation;
+- hostname routing;
+- local/LAN serving.
+
+---
+
+# 32. Hardware and Platform Profiles
+
+Topaz applications can choose different resources depending on hardware or runtime profile.
+
+Possible differences can involve:
 
 ```text
 x64
 ARM64
-AVX-capable profile
-other application-specific runtime profile
+CPU capabilities
+GPU vendor
+application-specific acceleration
 ```
 
-Do not assume that every physical model file is universal across every platform profile.
+A model set exercised on one machine does not automatically prove that every hardware-dependent request has been observed.
+
+This is another reason dynamic discovery remains useful even with a verified repository.
 
 ---
 
-# 28. Resource Availability vs. Compatibility
+# 33. Large Video-Model Considerations
 
-A version can be architecturally compatible with the server while a required upstream resource is no longer available.
+Video applications can expose especially large assets.
 
-These are different failure classes.
+Compatibility testing for those resources also depends on the repository successfully handling:
 
-## Compatibility Failure
+- large downloads;
+- partial transfers;
+- safe resume behavior;
+- disk capacity;
+- authoritative size;
+- SHA-256 verification.
 
-Example:
+Large size does not change the trust standard.
+
+---
+
+# 34. Legacy Compatibility
+
+Long-term preservation is one of the reasons the project retains older infrastructure.
+
+Legacy support can include:
 
 ```text
-application requests valid local asset
-but server cannot correctly route or serve it
+old hostname
+old route
+old model filename
+old request alias
+old application-specific resource
 ```
 
-## Availability Failure
+Removing a route solely because current applications no longer use it could break preserved historical applications.
 
-Example:
+Legacy behavior is therefore retained where there is concrete repository or runtime evidence for it.
+
+---
+
+# 35. Stable Build vs. Development Builds
+
+The compatibility baseline on this page applies to:
 
 ```text
-new asset discovered
-but no recoverable source remains available
+Topaz Offline Download Creator 7.0.3
+Build 262
 ```
 
-The second case does not necessarily indicate a Repeater architecture defect.
+Development candidates and internal test revisions are engineering checkpoints.
 
-It may indicate that the required resource was never preserved before the upstream source disappeared.
-
----
-
-# 29. Integrity Availability
-
-Not every historical asset necessarily has an authoritative published SHA-256.
-
-Where authoritative SHA-256 exists:
-
-```text
-Expected SHA-256
-      ↓
-Primary integrity authority
-```
-
-Where no authoritative hash exists, the project may rely on other evidence such as:
-
-- known file size;
-- trusted recovery provenance;
-- ZIP validation where appropriate;
-- consistent repeated retrieval;
-- recorded discovered integrity.
-
-The compatibility page should not describe such an asset as having authoritative cryptographic verification if it does not.
+They are not separate public compatibility baselines unless explicitly released as such.
 
 ---
 
-# 30. Application Updates and New Model Versions
+# 36. Current Historical Reference Versions
 
-An application update may continue using the same URL pattern while requesting a new model revision.
-
-For example:
-
-```text
-same host
-same route family
-new filename
-```
-
-or:
-
-```text
-same logical feature
-new archive
-new SHA-256
-```
-
-Therefore, compatibility with the application's network architecture does not guarantee that the current repository already contains every new model.
-
-The discovery and recovery system exists for this reason.
-
----
-
-# 31. Telemetry and Non-Model Requests
-
-Modern Topaz applications may make network requests unrelated to model delivery.
-
-The Offline Download Server should not assume that every observed Topaz-related request belongs in the offline model repository.
-
-Possible categories include:
-
-- telemetry;
-- update checks;
-- account services;
-- licensing;
-- analytics;
-- API calls;
-- model downloads.
-
-Only requests that match the project's approved serving/recovery scope should be treated as repository assets.
-
-This prevents arbitrary application traffic from being promoted into the model inventory.
-
----
-
-# 32. Unsupported or Unverified Applications
-
-If another Topaz application is observed but has not been tested, add it using a conservative status.
-
-Example:
-
-| Application | Version | Status | Notes |
-| --- | --- | --- | --- |
-| Example Topaz Product | 2.0 | Observed | Requests captured; full offline model test not completed. |
-
-Do not write:
-
-```text
-Supported
-```
-
-unless the evidence justifies that statement.
-
----
-
-# 33. Adding a New Application to the Wiki
-
-When a new Topaz product is added to the project, document:
-
-1. product name;
-2. exact version;
-3. known hostnames;
-4. known URL families;
-5. model/resource types;
-6. operating system tested;
-7. required local routes;
-8. certificate behavior;
-9. known aliases;
-10. recovery results;
-11. Verifier results;
-12. final compatibility status.
-
-If the application introduces a new hostname, also update:
-
-- **[Architecture / How It Works](Architecture-and-How-It-Works)**
-- **[HTTPS Server / Repeater](HTTPS-Server-and-Repeater)**
-- **[Manifests & Asset Inventory](Manifests-and-Asset-Inventory)**
-
-as appropriate.
-
----
-
-# 34. Recommended Compatibility Table Format
-
-For ongoing maintenance, use a compact table like this:
-
-| Application | Version | Windows | Linux Server | macOS Server | Model Coverage | Recovery Needed | Final Status |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Gigapixel | x.x.x | PASS | Not tested | Not tested | Representative | No | Verified |
-| Photo AI | x.x.x | PASS | Not tested | Not tested | Partial | Yes | Tested |
-| Video | x.x.x | PASS | PASS | Not tested | Representative | No | Verified |
-| Sharpen AI | 4.1.0 | PASS | Not tested | Not tested | Historical | No | Legacy/Tested |
-
-Only enter real results.
-
----
-
-# 35. Known Historical Project Reference Points
-
-The following versions are useful historical reference points because they were explicitly involved in project development:
+The main exact application versions represented in the current project history are:
 
 ```text
 Topaz Gigapixel   1.3.1
@@ -1331,277 +1063,165 @@ Topaz Video       1.6.1
 Topaz Sharpen AI  4.1.0
 ```
 
-Later development has also involved:
+In addition, the repository and architecture preserve relevant behavior associated with:
 
 ```text
-Gigapixel / Photo AI 8.x-era behavior
-legacy 4.x / 1.x-era image-model behavior
-legacy VEAI model infrastructure
+legacy Gigapixel 8.x
+older image-model infrastructure
+legacy Video Enhance AI / VEAI infrastructure
+later observed Photo AI behavior
 ```
 
-These entries provide historical context, but the current release-validation table should remain the authoritative statement of what has been tested against the current stable server build.
-
----
-
-# 36. Compatibility Documentation Rules
-
-To keep this page trustworthy:
-
-## Rule 1
-
-Record exact versions whenever possible.
-
-Bad:
+The Gigapixel chronology should always be interpreted correctly:
 
 ```text
-Photo AI works.
-```
-
-Better:
-
-```text
-Photo AI 1.6.1 tested on Windows with local model serving.
+8.x = older legacy generation
+1.x = later reset generation
 ```
 
 ---
 
-## Rule 2
+# 37. How to Interpret a Version Not Listed Here
 
-Separate direct testing from observation.
+If a Topaz version is not explicitly listed, that does **not** automatically mean it is incompatible.
 
-Bad:
+The practical possibilities are:
 
 ```text
-Gigapixel 8.x supported
+same existing routes and assets
+        ↓
+works immediately
 ```
 
-when only network traffic was observed.
-
-Better:
+or:
 
 ```text
-Gigapixel 8.x-era traffic observed; exact release validation pending.
+same architecture
++
+one or more new resources
+        ↓
+recovery required
 ```
 
----
-
-## Rule 3
-
-Record limitations.
-
-If one model family fails, do not hide it behind a general compatibility label.
-
----
-
-## Rule 4
-
-Re-run verification after recovery.
-
-A new version that required newly recovered assets should not be marked verified until the repository passes verification again.
-
----
-
-## Rule 5
-
-Preserve historical results.
-
-When a new version replaces an old one, keep the prior result in a historical table rather than deleting it.
-
-Long-term preservation is part of the project's purpose.
-
----
-
-# 37. Suggested Historical Compatibility Table
-
-As testing grows, move old entries here.
-
-| Application | Version | Test Era | Status at Time | Notes |
-| --- | --- | --- | --- | --- |
-| Gigapixel | 1.3.1 | Historical development | Tested | Used during early project coverage. |
-| Photo AI | 1.6.1 | Historical development | Tested | Included in initial multi-application repository work. |
-| Video | 1.6.1 | Historical development | Tested | Included in video model infrastructure work. |
-| Sharpen AI | 4.1.0 | Historical development | Tested | Important reference for HTTP-to-HTTPS model recovery behavior. |
-
----
-
-# 38. Current Release Section
-
-The current documentation baseline is:
+or:
 
 ```text
-Current Offline Server Release: 7.0.3 (262)
-Documentation Baseline:         Build 262
-Compatibility Matrix Updated:   2026-09-17
+new network/protocol behavior
+        ↓
+server update required
 ```
 
-Future releases should update this section and preserve the previous Build 262 results in the historical compatibility record.
-
-This prevents older evidence from being mistaken for validation of a later release.
+The Repeater output and recovery system help distinguish these cases.
 
 ---
 
-# 39. Reporting a Compatibility Problem
+# 38. Testing a Newer Topaz Version
 
-When reporting a problem with a specific Topaz application version, include:
+Before testing a newly installed Topaz release:
 
 ```text
-Topaz application:
-Topaz version:
-Operating system:
-Offline Server release:
-Creator build:
-
-What feature was used:
-Requested model/resource:
-Hostname:
-URL/path if known:
-
-Repeater result:
-Downloader result:
-Verifier result:
-
-Was Internet available:
-Was recovery attempted:
-
-Error.txt contents relevant to request:
-Other notes:
+Run current Verifier
+        ↓
+confirm repository is clean
+        ↓
+start current Repeater
+        ↓
+launch new application version
+        ↓
+exercise representative AI features
+        ↓
+watch for unknown requests
 ```
 
-Do not delete the error record before the recovery investigation is complete.
+If unknown in-scope resources appear, complete the normal recovery workflow and run the Verifier again before treating the expanded repository as known-good.
+
+This gives the test a clean before-and-after state.
 
 ---
 
-# 40. Distinguishing Application Failure from Server Failure
+# 39. Diagnosing a Compatibility Problem
 
-If an application does not work, determine where the request path failed.
-
-Use this sequence:
+If an application feature does not work, identify the layer where it fails.
 
 ```text
-Did application make request?
+Did the application make the request?
         │
-        ├── No → application/configuration issue
+        ├── No
+        │     └── application/feature behavior
         │
         ▼
 Did hostname resolve locally?
         │
-        ├── No → routing issue
+        ├── No
+        │     └── hosts/DNS problem
         │
         ▼
 Did TLS succeed?
         │
-        ├── No → certificate/SNI issue
+        ├── No
+        │     └── certificate/SNI problem
         │
         ▼
-Did Repeater recognize route?
+Did Repeater recognize the route?
         │
-        ├── No → route/discovery issue
-        │
-        ▼
-Was local file found?
-        │
-        ├── No → repository/recovery issue
+        ├── No
+        │     └── discovery/route problem
         │
         ▼
-Was file served?
+Does the local asset exist?
         │
-        ├── No → server/file issue
+        ├── No
+        │     └── repository/recovery problem
+        │
+        ▼
+Does the asset verify?
+        │
+        ├── No
+        │     └── integrity/repair problem
         │
         ▼
 Did application accept it?
         │
-        ├── No → application/resource compatibility issue
+        ├── No
+        │     └── application/resource compatibility problem
         │
         ▼
 PASS
 ```
 
-This prevents unrelated problems from being grouped under the vague label:
+This is much more useful than treating every failure as simply:
 
 ```text
-"not supported"
+unsupported
 ```
 
 ---
 
-# 41. Compatibility and Repository Completeness
+# 40. Compatibility Information
 
-Compatibility can improve over time without changing the fundamental server architecture.
+This page is the canonical application-compatibility reference for the current stable Topaz Offline Download Server release.
 
-Example:
+Compatibility can vary by:
 
-```text
-Application version works
-        ↓
-requests one unknown model
-        ↓
-model recovered
-        ↓
-repository updated
-        ↓
-same server architecture now covers more features
-```
+- application version;
+- application generation;
+- operating system;
+- model family;
+- hardware-dependent resource selection;
+- required hostname;
+- URL path;
+- repository completeness;
+- newly discovered resources.
 
-This is one of the reasons the project separates:
+A version not marked **Verified** should be treated as **not yet fully verified**, not automatically unsupported.
 
-```text
-application compatibility
-```
-
-from:
-
-```text
-repository completeness
-```
+The project is specifically designed so compatible application coverage can expand through the **[Dynamic Recovery & Error Discovery](Dynamic-Recovery-and-Error-Discovery)** workflow without weakening the repository's integrity requirements.
 
 ---
 
-# 42. Compatibility and Release Candidates
+# 41. Current Known Application Families
 
-Build 262 is the current documentation and compatibility baseline.
-
-Future development builds and release candidates should not automatically replace the public compatibility matrix until their release validation is complete.
-
-The recommended process for later builds is:
-
-```text
-Development build
-      ↓
-targeted testing
-      ↓
-release candidate
-      ↓
-full regression / self-test
-      ↓
-stable release
-      ↓
-update public compatibility matrix
-```
-
-Internal test-number history belongs primarily on **[Developer / Engineering Notes](Developer-and-Engineering-Notes)** rather than in the main compatibility table.
-
----
-
-# 43. What This Page Should Eventually Contain
-
-As the project matures, this page should become the canonical reference for:
-
-- every explicitly tested Topaz version;
-- operating systems used during testing;
-- known model families exercised;
-- legacy compatibility;
-- known unsupported features;
-- newly introduced hostnames;
-- required recovery actions;
-- current compatibility status.
-
-The page should remain factual and version-specific.
-
----
-
-# 44. Current Known Application Families
-
-At a glance, the project currently covers or preserves infrastructure associated with:
+The project currently covers or preserves infrastructure associated with:
 
 ```text
 Topaz Gigapixel
@@ -1612,13 +1232,13 @@ Legacy Gigapixel / image-model infrastructure
 Legacy Video Enhance AI / VEAI infrastructure
 ```
 
-Additional Topaz products should be added only when there is concrete repository or runtime evidence for them.
+Other Topaz products should be considered covered only when concrete repository or runtime evidence exists for them.
 
 ---
 
-# 45. Where to Go Next
+# 42. Where to Go Next
 
-The next page documents the program that generates the complete project package:
+The next page documents the program that generates the project tools, manifests, helpers, and recovery state:
 
 **[5. Offline Download Creator](Offline-Download-Creator)**
 
