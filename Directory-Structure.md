@@ -2,11 +2,11 @@
 
 > This page documents the file and directory layout used by the **Topaz Offline Download Server**, including the Creator source, generated configuration, manifests, certificates, reports, partial files, and mirrored Topaz resources.
 
-The exact layout can evolve between releases, but the roles described here apply to the current **Topaz Offline Download Creator 7.0.3, Build 262** documentation baseline.
+The exact layout can evolve between releases, but the roles described here apply to the current **Topaz Offline Download Creator 7.0.3, Build 262** release baseline.
 
 ---
 
-# 1. Current Documentation Baseline
+# 1. Current Release Baseline
 
 ```text
 Topaz Offline Download Creator
@@ -22,11 +22,11 @@ At a high level:
 TopazServer
 │
 ├── Creator source
-├── Config
-├── Certs
+├── generated configuration/tooling area
+├── certificate area
 ├── mirrored Topaz host/resource trees
 ├── reports / recovery state
-└── generated launch helpers
+└── generated platform helpers
 ```
 
 The exact filenames and subdirectories can vary by release and platform.
@@ -165,7 +165,7 @@ A repository backup without the Creator loses useful information about how the c
 
 # 7. Config Directory
 
-The `Config` directory is the main generated configuration and tooling area.
+The `Config` directory is the main generated configuration and tooling area in the current project layout.
 
 Conceptually:
 
@@ -175,6 +175,8 @@ Conceptually:
 ```
 
 It contains the programs and metadata used to construct, validate, and serve the repository.
+
+The exact generated layout remains controlled by the current Creator.
 
 ---
 
@@ -261,7 +263,7 @@ Avoid intentionally mixing generated files from different Creator builds.
 
 # 12. Manifest Files
 
-The `Config` area contains the current manifest/inventory state.
+The generated configuration area contains the current manifest/inventory state.
 
 Important roles include:
 
@@ -271,13 +273,9 @@ Server Assets
 Discovered Assets
 ```
 
-A current Manifest Index filename can resemble:
+The exact generated filenames are defined by the current Creator release.
 
-```text
-Topaz_Offline_Download_Creator_Manifest_Index.v2.json
-```
-
-Exact filenames should follow the current generated release.
+Do not treat a particular manifest filename as a permanent API.
 
 ---
 
@@ -288,7 +286,7 @@ Conceptually:
 ```text
 <TopazServer>\
 └── Config\
-    └── Topaz_Offline_Download_Creator_Manifest_Index.v2.json
+    └── [Manifest Index]
 ```
 
 The Manifest Index anchors the expected generated manifest state.
@@ -363,9 +361,9 @@ Topaz_Offline_Download_Creator_Error.txt
 
 This file records unresolved approved runtime requests.
 
-It may appear in the project/configuration working area used by the generated tools.
+It appears in the working area used by the current generated tools.
 
-Its exact path should be taken from the current Creator/Repeater behavior.
+Its exact location should be taken from the current Creator/Repeater behavior.
 
 ---
 
@@ -389,17 +387,19 @@ The associated recovery must be reconciled and verified.
 
 ---
 
-# 19. SHA-256 Repair Report
+# 19. Repair Reports
 
-The project can generate a repair-oriented JSON report such as:
+The project can generate repair-oriented reports containing information such as:
 
-```text
-Topaz_Offline_Download_Creator_SHA256_Repair.json
-```
+- assets requiring repair;
+- SHA-256 repair state;
+- found resources;
+- fixed resources;
+- unresolved resources.
 
-This can describe assets needing or receiving repair.
+The exact generated report filename is defined by the current release.
 
-It is a report/workflow artifact, not a substitute for the manifest set.
+Repair reports are workflow artifacts, not substitutes for the manifest set.
 
 ---
 
@@ -422,7 +422,7 @@ These should generally remain with the project until the issue they describe is 
 
 # 21. Certs Directory
 
-Certificate material is kept in a dedicated certificate area.
+Certificate material is kept in a dedicated certificate area in the current project layout.
 
 Conceptually:
 
@@ -433,11 +433,13 @@ Conceptually:
 
 This helps separate TLS material from model/repository data.
 
+The actual generated location remains controlled by the current Creator.
+
 ---
 
 # 22. Certificate Material
 
-The certificate directory can contain:
+The certificate area can contain:
 
 - current generated server certificate;
 - certificate/private-key material;
@@ -445,7 +447,7 @@ The certificate directory can contain:
 - removal helpers;
 - platform-specific certificate scripts.
 
-Do not publish private certificate material in public documentation or source examples.
+Private certificate material should not be shared publicly or included in source examples.
 
 ---
 
@@ -469,7 +471,7 @@ Use the generated current helper rather than manually recreating the commands.
 
 # 24. Certificate Removal Helpers
 
-The `Certs` area can also contain removal/cleanup helpers.
+The certificate area can also contain removal/cleanup helpers.
 
 These are preferred over manually deleting arbitrary certificates from system stores.
 
@@ -765,21 +767,22 @@ Avoid leaving obsolete generated programs mixed into the active `Config` directo
 
 ---
 
-# 42. Recommended Release Archive
+# 42. Optional Release Archive
 
-A useful pattern is:
+If you preserve historical releases, keep them clearly separated from the active runtime tree.
+
+A conceptual arrangement is:
 
 ```text
-<TopazServer>\
-├── Current\
-└── Archive\
-    ├── Build-261\
-    └── Build-262-old-tests\
+Archive\
+├── previous-stable-release\
+├── older-release\
+└── development-history\
 ```
 
-However, do this only if your project layout and generated paths allow it cleanly.
-
 The active runtime directory should remain unambiguous.
+
+Do not move the active generated layout merely to match this example.
 
 ---
 
@@ -791,26 +794,17 @@ Example:
 
 ```text
 Archive\
-├── Topaz_Offline_Download_Creator-7.0.0(261).py
-└── ...
+├── previous Creator source
+└── older Creator source
 ```
 
 The active root should clearly identify the current stable Creator.
 
 ---
 
-# 44. Test Builds
+# 44. Development Builds
 
-Development files such as:
-
-```text
-test90
-test91
-...
-test98
-```
-
-belong in a developer/test archive rather than normal user-facing runtime paths.
+Development candidates belong in a developer/test archive rather than normal user-facing runtime paths.
 
 This avoids confusing:
 
@@ -824,18 +818,20 @@ with:
 development candidate
 ```
 
+Keep internal development artifacts separate from the stable generated package.
+
 ---
 
 # 45. Generated Artifact Archive
 
 During release engineering, it can be useful to preserve generated artifacts for comparison.
 
-Example:
+Conceptually:
 
 ```text
 Artifacts\
-├── build-261\
-└── build-262\
+├── previous-release\
+└── current-release\
 ```
 
 This supports:
@@ -1222,7 +1218,7 @@ Do not use deletion as a way to silence unresolved state.
 
 Use the generated certificate-removal helper.
 
-Do not simply delete files from the `Certs` directory while leaving stale trust-store entries installed.
+Do not simply delete certificate files while leaving stale trust-store entries installed.
 
 Filesystem cleanup and system trust cleanup are separate operations.
 
@@ -1442,7 +1438,7 @@ using current manifest state.
 
 ---
 
-# 81. Suggested Developer Workspace
+# 81. Developer Workspace
 
 For engineering work, a useful conceptual separation is:
 
@@ -1456,6 +1452,8 @@ Project\
 ```
 
 This prevents a development test from modifying the only trusted repository.
+
+This is an optional engineering organization, not the required runtime directory layout.
 
 ---
 
@@ -1484,11 +1482,11 @@ After testing, the temporary directory can be removed safely.
 
 ---
 
-# 84. Current Build Separation
+# 84. Stable and Development Build Separation
 
-For Build 262 documentation, keep the stable release files clearly identifiable.
+Stable release files should remain clearly identifiable from archived development artifacts.
 
-Development candidates such as test98 should not be mistaken for the stable public runtime package.
+Development candidates should not be mistaken for the stable public runtime package.
 
 Archive development artifacts separately.
 
@@ -1602,7 +1600,7 @@ A file with the correct extension can still contain wrong bytes.
 
 # 93. Protecting the Config Directory
 
-The `Config` directory contains integrity-sensitive state.
+The generated configuration area contains integrity-sensitive state.
 
 Avoid allowing unrelated programs to:
 
@@ -1659,7 +1657,7 @@ A useful strategy is:
 
 ```text
 Backups\
-├── 7.0.0-261\
+├── previous-release\
 ├── 7.0.3-262\
 └── future-release\
 ```
@@ -1731,7 +1729,7 @@ Before backup:
 - [ ] Verifier passed.
 - [ ] Recovery state is resolved or intentionally preserved.
 - [ ] Current Creator is included.
-- [ ] Config directory is included.
+- [ ] Generated configuration area is included.
 - [ ] Mirrored host directories are included.
 - [ ] Relevant reports are included.
 - [ ] Certificate/config helpers are included if preserving full runtime state.
@@ -1744,7 +1742,7 @@ After restore:
 
 - [ ] Directory tree restored intact.
 - [ ] Current/matching Creator identified.
-- [ ] Config files belong to the same release set.
+- [ ] Generated configuration files belong to the same release set.
 - [ ] File permissions are correct.
 - [ ] No partial copy remains.
 - [ ] Verifier is run.
@@ -1823,19 +1821,11 @@ Correct permissions rather than permanently running everything elevated.
 
 # 108. Directory Troubleshooting: Duplicate Config Files
 
-If you have multiple copies such as:
-
-```text
-ServerAssets.json
-ServerAssets (1).json
-ServerAssets-old.json
-```
-
-do not assume which one is active.
+If you have multiple similarly named copies of a generated manifest or configuration file, do not assume which one is active.
 
 Use the current generated configuration and Manifest Index to identify the expected file.
 
-Archive extras outside the active Config directory.
+Archive extras outside the active generated configuration area.
 
 ---
 
@@ -1852,7 +1842,7 @@ A stale Error.txt in another directory can create confusion.
 If launching the server starts an older build:
 
 - inspect launcher path;
-- inspect active `Config` directory;
+- inspect active generated configuration;
 - remove/archive obsolete generated files;
 - regenerate with the current Creator.
 
@@ -1971,11 +1961,11 @@ A more complete conceptual tree:
 │   ├── Topaz_Offline_Download_Creator_Downloader.py
 │   ├── Topaz_Offline_Download_Creator_SHA256_Verifier.py
 │   ├── Topaz_Offline_Download_Creator_Server_Repeater.py
-│   ├── Topaz_Offline_Download_Creator_Manifest_Index.v2.json
+│   ├── [Manifest Index]
 │   ├── [Server Assets manifest]
 │   ├── [Discovered Assets manifest]
 │   ├── Topaz_Offline_Download_Creator_Error.txt
-│   ├── Topaz_Offline_Download_Creator_SHA256_Repair.json
+│   ├── [repair reports]
 │   ├── [other reports]
 │   └── [platform helpers]
 │
@@ -2009,7 +1999,7 @@ A more complete conceptual tree:
 └── [other generated or supplemental resources]
 ```
 
-Again, use the actual current Creator output as the source of truth for exact filenames.
+Again, use the actual current Creator output as the source of truth for exact filenames and generated locations.
 
 ---
 
@@ -2018,8 +2008,8 @@ Again, use the actual current Creator output as the source of truth for exact fi
 | Directory / File Class | Purpose |
 | --- | --- |
 | **Creator source** | Generates the project package |
-| **Config** | Generated tools, manifests, reports, recovery state |
-| **Certs** | Local TLS certificate and platform trust helpers |
+| **Generated configuration area** | Generated tools, manifests, reports, recovery state |
+| **Certificate area** | Local TLS certificate and platform trust helpers |
 | **Hostname directories** | Mirrored physical repository assets |
 | **Manifest Index** | Anchors expected manifest state |
 | **Server Assets** | Maps known requests to local resources |
