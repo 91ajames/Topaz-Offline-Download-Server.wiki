@@ -1,142 +1,313 @@
 # Certificates & Local HTTPS
 
-> The **Certificates & Local HTTPS** subsystem allows the **Topaz Offline Download Server** to answer supported Topaz HTTPS requests locally while preserving the hostname and TLS behavior expected by the application.
+> This page documents the local TLS certificate architecture used by the **Topaz Offline Download Server**, including the Root CA, rotating server certificate, hostname coverage, installation, rollover, removal, and platform-specific trust-store behavior.
 
-The certificate workflow is generated and managed by the current **[Offline Download Creator](Offline-Download-Creator)** and **[HTTPS Server / Repeater](HTTPS-Server-and-Repeater)** release.
-
----
-
-# 1. Current Release Baseline
-
-This page documents certificate and local HTTPS behavior for the current project baseline:
-
-```text
-Topaz Offline Download Creator
-Version: 7.0.3
-Build:   262
-```
-
-The certificate workflow is not a separate unrelated utility.
-
-It is part of the generated Repeater environment and should be used with the matching:
-
-- Server Repeater;
-- platform launcher;
-- certificate helper;
-- manifests;
-- current project configuration.
+For the serving runtime, see **[HTTPS Server / Repeater](HTTPS-Server-and-Repeater)**.
 
 ---
 
-# 2. Why a Local Certificate Is Required
-
-Supported Topaz applications can request model and support files over HTTPS.
-
-A local server therefore needs more than:
+# 1. Current Implementation
 
 ```text
-hostname → local IP
+Topaz Offline Download Creator 7.0.3
+Build 262
 ```
 
-It also needs:
+The current release uses a two-certificate architecture:
 
 ```text
-TLS handshake
-+
-certificate accepted by the operating system
-+
-hostname context preserved
+Topaz Offline Root CA
+        ↓ signs
+short-lived HTTPS server certificate
+        ↓
+Server Repeater
 ```
 
-Without that, the application may reach the local machine but refuse the HTTPS connection.
+The Root CA is the local trust anchor.
 
-Conceptually:
-
-```text
-Topaz application
-      ↓
-https://models.topazlabs.com/...
-      ↓
-hostname resolves locally
-      ↓
-TLS handshake
-      ↓
-local certificate presented
-      ↓
-certificate trusted
-      ↓
-Repeater serves local resource
-```
+The server certificate is the TLS leaf presented by the Repeater.
 
 ---
 
-# 3. Local HTTPS Is a Separate Layer from Hostname Routing
+# 2. Why Local HTTPS Is Required
 
-Two things must work independently:
+Supported Topaz applications can request resources over HTTPS.
 
-## Name resolution
+Local name resolution alone is therefore not sufficient.
 
-The requested Topaz hostname must resolve to the local or LAN server.
-
-## TLS trust
-
-The client must accept the certificate presented by the local Repeater.
-
-Therefore:
+A successful local HTTPS path requires:
 
 ```text
-correct hosts/DNS
+supported hostname resolves locally
+        +
+Repeater accepts HTTPS
+        +
+certificate covers requested hostname
+        +
+client trusts project Root CA
+        +
+TLS/SNI succeeds
+        =
+local HTTPS request
+```
+
+These are separate requirements.
+
+---
+
+# 3. Name Resolution and Certificate Trust Are Different
+
+Correct hostname routing does not prove TLS trust.
+
+```text
+correct hosts / DNS
       ≠
 working HTTPS
 ```
 
-and:
+Likewise:
 
 ```text
-trusted certificate
+trusted Root CA
       ≠
 correct hostname routing
 ```
 
-Both must be correct.
+Both layers must be configured correctly.
 
 ---
 
-# 4. Local HTTPS Architecture
+# 4. Current Certificate Architecture
 
-The HTTPS path can be summarized as:
+The current design separates long-enough trust state from rapidly rotating server state.
 
 ```text
-Topaz application
-      ↓
-requests supported Topaz hostname
-      ↓
-local hosts/DNS mapping
-      ↓
-Repeater accepts TCP connection
-      ↓
-TLS ClientHello
-      ↓
-SNI identifies hostname
-      ↓
-Repeater presents local certificate
-      ↓
-OS/client trust validation
-      ↓
-HTTPS request proceeds
-      ↓
-local repository asset served
+Client trust store
+      │
+      ▼
+Topaz Offline Root CA
+      │
+      │ signs
+      ▼
+30-minute server certificate
+      │
+      ▼
+Repeater HTTPS listener
 ```
 
-The certificate is therefore one part of a larger host-aware serving system.
+This avoids importing every rotating server certificate into the operating-system trusted-root store.
 
 ---
 
-# 5. SNI and the Certificate
+# 5. Topaz Offline Root CA
 
-SNI stands for **Server Name Indication**.
+The managed Root CA is a self-signed local certificate created specifically for the offline server environment.
 
-During the TLS handshake, the client can indicate the hostname it expects to reach.
+Its current identity includes:
+
+```text
+Organization: Topaz Offline Mirror
+Common Name : Topaz Offline Root CA
+```
+
+The Root CA is marked as a CA certificate and is used to sign the active HTTPS server leaf.
+
+It is not a Topaz Labs production certificate and should not be represented as one.
+
+---
+
+# 6. Root CA Lifetime
+
+The current Root CA lifetime is:
+
+```text
+4 hours
+```
+
+The project begins renewal before there is too little CA lifetime remaining to support a complete new server-leaf lifetime.
+
+The current renewal window is approximately:
+
+```text
+31 minutes
+```
+
+This means a Root CA can be replaced before its nominal four-hour expiration.
+
+---
+
+# 7. Server Certificate Lifetime
+
+The HTTPS server certificate has a maximum lifetime of:
+
+```text
+30 minutes
+```
+
+The current server-leaf renewal window is approximately:
+
+```text
+5 minutes
+```
+
+The Repeater therefore replaces a leaf before it becomes too close to expiration.
+
+Short-lived server certificates are expected behavior.
+
+---
+
+# 8. Why the Root CA Lasts Longer Than the Leaf
+
+The Root CA must remain valid long enough to sign and support the full lifetime of the current server certificate.
+
+Conceptually:
+
+```text
+Root CA lifetime
+      >
+server leaf lifetime
+```
+
+A Root CA approaching its renewal threshold is replaced instead of issuing a new leaf that would outlive the usable trust anchor.
+
+---
+
+# 9. Root CA vs. Server Leaf
+
+The two certificates have different purposes.
+
+| Certificate | Purpose |
+| --- | --- |
+| **Topaz Offline Root CA** | Local trust anchor installed on clients |
+| **Server certificate** | TLS identity presented by the Repeater |
+
+Only the public Root CA belongs in the client trusted-root store.
+
+The rotating server leaf does not.
+
+---
+
+# 10. Private Keys
+
+The Root CA private key remains server-side.
+
+The generated Client-CA package contains the public Root CA required for trust installation, not the Root CA private key.
+
+Conceptually:
+
+```text
+Client-CA package
+=
+public Root CA
++
+install/remove helpers
+```
+
+not:
+
+```text
+Client-CA package
+=
+Root CA private key
+```
+
+The server-leaf private key likewise remains part of the server-side TLS state.
+
+---
+
+# 11. Private-Key Protection
+
+The current certificate code validates and hardens private-key storage.
+
+Certificate preparation fails closed if required key material is missing, unsafe, or incompatible with the corresponding certificate.
+
+The project does not intentionally continue using an arbitrary replacement key merely because the expected filename exists.
+
+---
+
+# 12. Root CA Validation
+
+Before reusing the active Root CA, the Repeater validates conditions including:
+
+- certificate file is a regular managed file;
+- private-key file is a regular managed file;
+- certificate is self-issued;
+- Basic Constraints identifies it as a CA;
+- current four-hour lifetime policy is satisfied;
+- sufficient lifetime remains;
+- certificate and private key match;
+- certificate signature/chain checks succeed.
+
+If current Root CA state is not valid, the controlled rollover path is used.
+
+---
+
+# 13. Server Certificate Validation
+
+Before reusing a server certificate, the Repeater validates conditions including:
+
+- certificate and private key are regular files;
+- Root CA is valid;
+- certificate/private-key pair loads correctly for TLS;
+- lifetime does not exceed the 30-minute policy;
+- sufficient leaf lifetime remains;
+- issuer matches the managed Root CA;
+- leaf is not a CA certificate;
+- required DNS names are covered;
+- TLS server-authentication usage is acceptable;
+- chain validation reaches the managed Root CA.
+
+Failure causes regeneration rather than silent reuse.
+
+---
+
+# 14. TLS Web Server Authentication EKU
+
+The generated server certificate includes the TLS Web Server Authentication purpose.
+
+The relevant EKU is:
+
+```text
+id-kp-serverAuth
+1.3.6.1.5.5.7.3.1
+```
+
+This is distinct from merely having a certificate with the correct hostname.
+
+A certificate must also be suitable for the TLS server role.
+
+---
+
+# 15. Subject Alternative Names
+
+The current generated server certificate covers the hostname set required by the current local server.
+
+Current names include:
+
+```text
+models.topazlabs.com
+downloads.topazlabs.com
+image-models.topazlabs.com
+models-r2.topazlabs.com
+models-bal.topazlabs.com
+video-models.topazlabs.com
+veai-models.topazlabs.com
+et.topazlabs.com
+topazlabs.com
+api.topaz-labs.net
+```
+
+The current generated certificate state is the authority for the active hostname set.
+
+Do not manually add unrelated domains to the certificate merely to suppress a TLS error.
+
+---
+
+# 16. SNI and Certificate Hostname Context
+
+SNI means **Server Name Indication**.
+
+During the TLS handshake, the client can identify the hostname it expects.
 
 Example:
 
@@ -145,1562 +316,966 @@ SNI:
 models.topazlabs.com
 ```
 
-The Repeater uses the requested hostname context while establishing the local HTTPS connection.
+The Repeater preserves that hostname context for the exact TLS connection.
 
-This allows one local Repeater to handle several Topaz hostnames without flattening them into one anonymous TLS endpoint.
+Certificate hostname coverage and SNI route identity therefore work together.
 
 ---
 
-# 6. Known Hostnames
+# 17. SNI Is Connection-Local
 
-The project has handled local HTTPS requests for infrastructure including:
+TLS hostname state is associated with the live SSL socket.
 
 ```text
-models.topazlabs.com
-image-models.topazlabs.com
-models-r2.topazlabs.com
-video-models.topazlabs.com
-veai-models.topazlabs.com
-et.topazlabs.com
-api.topaz-labs.net
+SSL connection A
+↔
+Host A
 ```
 
-The current release determines the actual hostname set used by the generated server.
+```text
+SSL connection B
+↔
+Host B
+```
 
-Do not manually add unrelated hostnames to the certificate/server configuration unless you are intentionally modifying the project.
+One connection must not inherit another connection's SNI state.
+
+Connection-local cleanup is part of correct long-running HTTPS behavior.
 
 ---
 
-# 7. Certificate Creation Happens at Server Startup
+# 18. Certificate Creation Happens at Repeater Startup
 
-The active certificate lifecycle is tied to Repeater startup rather than being permanently fixed at Creator generation time.
+The certificate lifecycle is tied to Repeater startup/preflight rather than permanently fixed at Creator generation time.
 
 Conceptually:
 
 ```text
-Start Repeater
+start launcher
       ↓
-check certificate state
+certificate preflight
       ↓
-current?
-   ┌──┴───┐
-   │      │
-  Yes     No
-   │      │
-   ▼      ▼
-use     create/replace
-current certificate
+validate Root CA
+      ↓
+reuse or roll Root CA
+      ↓
+validate server leaf
+      ↓
+reuse or rotate leaf
+      ↓
+continue setup
 ```
 
-This allows the server to keep its local TLS material current automatically.
+This keeps TLS material current automatically.
 
 ---
 
-# 8. Short-Lived Certificate Policy
+# 19. Certificate Preflight
 
-The project uses short-lived local certificates rather than treating one generated certificate as permanent.
+The generated launcher calls the Repeater's certificate-preparation path before normal server startup.
 
-The current project policy uses a **30-minute certificate lifetime**.
+The preflight establishes:
 
-That means the Repeater can periodically need to create a replacement certificate.
+- current Root CA state;
+- current server certificate state;
+- whether local trust installation is already current;
+- whether the user must be prompted;
+- whether platform elevation is required.
 
-This is expected behavior.
-
-The short lifetime helps ensure:
-
-- stale certificate state does not persist indefinitely;
-- certificate generation remains testable;
-- startup logic remains responsible for current TLS state;
-- replacement behavior is exercised regularly.
+Internal certificate-preflight arguments are launcher implementation details and are not intended as the normal user interface.
 
 ---
 
-# 9. Certificate Rotation Does Not Mean Reinstallation Every Time
+# 20. Installation Status
 
-The project distinguishes between:
+Normal startup can report local trust state conceptually as:
 
 ```text
-certificate file generation
+Certificate Installation (Local): CURRENT
+```
+
+or indicate that installation is required.
+
+`CURRENT` means the currently managed Root CA trust state is already present where the local launcher expects it.
+
+It does not mean the leaf will never rotate.
+
+---
+
+# 21. Leaf Rotation Usually Does Not Require Trust Reinstallation
+
+Because clients trust the Root CA rather than the leaf:
+
+```text
+new 30-minute server leaf
+      ↓
+signed by same trusted Root CA
+      ↓
+client trust remains valid
+```
+
+Normal server-leaf rotation therefore does not require reinstalling the trust anchor every 30 minutes.
+
+---
+
+# 22. Root CA Rollover Does Require New Trust
+
+When the Root CA is renewed:
+
+```text
+old Root CA
+      ↓
+new Root CA
+      ↓
+new public trust identity
+```
+
+Clients that need HTTPS access must trust the new public Root CA.
+
+The generated Client-CA package is refreshed accordingly.
+
+---
+
+# 23. Authenticated Client-CA History
+
+Before replacing a managed Root CA, the project preserves the previous public Root CA identity in authenticated history.
+
+This history exists so future cleanup can identify earlier managed trust anchors.
+
+Conceptually:
+
+```text
+current Root CA
+      ↓
+rollover required
+      ↓
+authenticate/archive old public CA
+      ↓
+create new Root CA
+      ↓
+authenticate rollover history
+      ↓
+generate cumulative removal helpers
+```
+
+The historical private Root CA key is not distributed to clients.
+
+---
+
+# 24. Why Rollover History Matters
+
+A short-lived Root CA can result in several managed Root CAs having been trusted over time.
+
+Without managed history, cleanup could remove only the newest CA or could be tempted to delete certificates using weak naming assumptions.
+
+The project instead preserves authenticated public identities for managed historical Root CAs.
+
+---
+
+# 25. Removal Identity
+
+Certificate removal is identity-sensitive.
+
+The cleanup logic uses certificate fingerprints/hashes to locate and verify the specific managed certificate before removal.
+
+Conceptually:
+
+```text
+locate expected managed certificate
+      ↓
+verify certificate bytes / identity
+      ↓
+remove
+      ↓
+verify absence
+```
+
+It should not delete an unrelated certificate merely because the display name looks similar.
+
+---
+
+# 26. SHA-1 and SHA-256 Roles in Cleanup
+
+Platform certificate stores commonly expose certificate identity through SHA-1 thumbprints.
+
+The project can therefore use:
+
+```text
+SHA-1
+=
+locate expected certificate entry
+```
+
+while also using:
+
+```text
+SHA-256
+=
+verify expected certificate bytes before removal
+```
+
+This is a trust-store addressing/verification mechanism, not model-file integrity logic.
+
+---
+
+# 27. Legacy Certificate Cleanup
+
+Older project revisions used a self-signed short-lived server certificate as the trusted certificate.
+
+The current cleanup logic can recognize verified managed legacy certificate state for migration/removal.
+
+This allows the current project to clean up older managed trust material without treating arbitrary self-signed certificates as project-owned.
+
+---
+
+# 28. Rotating Leaf Is Excluded From Root-Store Cleanup
+
+The current CA-signed server leaf is not a trusted Root CA.
+
+Therefore it is not supposed to become a Root-store removal target merely because it is the current server certificate.
+
+The cleanup model distinguishes:
+
+```text
+trusted Root CA
+```
+
+from:
+
+```text
+rotating CA-signed leaf
+```
+
+---
+
+# 29. Client-CA Package
+
+The generated `Client-CA` area provides public trust material and platform helpers.
+
+Representative contents include:
+
+```text
+Topaz_Offline_Root_CA.cer
+Install_Client_CA.bat
+Remove_Client_CA.bat
+Install_Client_CA.sh
+Remove_Client_CA.sh
+Install_Client_CA.command
+Remove_Client_CA.command
+```
+
+The exact generated package remains authoritative.
+
+---
+
+# 30. Self-Contained Installation Helpers
+
+The Client-CA install helpers embed or reconstruct the expected public Root CA material required for installation.
+
+Before installation, the helper validates the embedded certificate identity.
+
+This reduces dependence on an adjacent certificate file being replaced with unrelated bytes before elevation/install.
+
+---
+
+# 31. User Consent Before Elevation
+
+The intended normal launcher sequence is:
+
+```text
+certificate installation required
+        ↓
+ask user
+        ↓
+Yes
+        ↓
+request administrator/root authorization
+        ↓
+install
+        ↓
+verify
+```
+
+Elevation should not be requested before the user agrees to the trust-store change.
+
+---
+
+# 32. Windows Installation
+
+On Windows, the managed Root CA is installed into the machine trusted-root store.
+
+The helper validates the expected public Root CA before installation and verifies that the expected certificate is present afterward.
+
+Windows can display a UAC prompt when elevation is required.
+
+Approve elevation only when you intentionally requested the project trust installation.
+
+---
+
+# 33. Windows Existing-State Detection
+
+Before adding the Root CA, the Windows helper can check whether the exact expected certificate thumbprint is already present.
+
+If the correct Root CA is already installed:
+
+```text
+already installed
+      ↓
+no duplicate trust installation required
+```
+
+The helper does not need to reinstall the same CA on every startup.
+
+---
+
+# 34. Windows UAC Cancellation
+
+If the user cancels the UAC request:
+
+```text
+installation
+      ↓
+not completed
+```
+
+The launcher should not report a successful trust installation.
+
+Retry later when the trust-store change is intended.
+
+---
+
+# 35. Windows Removal
+
+The Windows removal helper:
+
+1. locates each authenticated managed Root CA identity;
+2. verifies the installed certificate bytes against the expected identity;
+3. removes the certificate;
+4. verifies that the expected entry is gone.
+
+If the certificate at that identity does not match the authenticated expected bytes, removal fails closed rather than deleting it blindly.
+
+---
+
+# 36. Linux Installation
+
+The Linux Client-CA helper supports common trust-store layouts including families based on:
+
+```text
+Debian / Ubuntu
 ```
 
 and:
 
 ```text
-system trust installation state
+Fedora / RHEL
 ```
 
-The platform helper can determine whether the expected local certificate installation is already current.
+This includes distributions using the corresponding trust-store mechanisms.
 
-A healthy rerun may report:
-
-```text
-Certificate Installation (Local): CURRENT
-```
-
-When the installed state is current, the launcher should avoid unnecessary reinstall behavior.
+The helper determines the supported layout from the operating-system information rather than writing to every possible certificate directory.
 
 ---
 
-# 10. Current Certificate Status
+# 37. Linux Trust-Store Paths
 
-A normal preflight should establish whether the local certificate state is:
-
-```text
-CURRENT
-```
-
-or whether installation/update is required.
-
-This helps prevent repetitive privilege prompts on every Repeater launch.
-
-The expected user experience is:
-
-```text
-Start launcher
-      ↓
-inspect local certificate state
-      ↓
-CURRENT
-      ↓
-continue to network/server startup
-```
-
-when no trust-store action is required.
-
----
-
-# 11. Extended Key Usage
-
-The generated server certificate includes the appropriate TLS server usage.
-
-The relevant EKU is:
-
-```text
-TLS Web Server Authentication
-```
-
-This matters because a certificate can exist and even be trusted while still being unsuitable for server authentication if the expected usage is missing.
+Depending on the Linux family, the generated helper uses the platform-appropriate trust-anchor location and update command.
 
 Conceptually:
 
 ```text
-certificate trusted
-+
-hostname context correct
-+
-server-auth EKU present
-=
-usable local TLS certificate
+Debian-family
+→ local CA certificate directory
+→ update-ca-certificates
 ```
-
----
-
-# 12. Why EKU Matters
-
-A certificate without appropriate server-auth usage can be rejected by clients or operating systems.
-
-Therefore:
 
 ```text
-certificate exists
-      ≠
-certificate is valid for HTTPS server use
+Fedora/RHEL-family
+→ CA trust source/anchors
+→ update-ca-trust
 ```
 
-The current generated certificate logic includes the server-authentication purpose required by the Repeater.
+Unsupported trust-store layouts fail visibly rather than being guessed.
 
 ---
 
-# 13. Certificate Installation Prompt
+# 38. Linux Privilege Flow
 
-The project intentionally asks the user before performing local trust-store installation.
-
-Expected sequence:
-
-```text
-Certificate not current / not installed
-        ↓
-Install the certificate now? (Y/N)
-        ↓
-user chooses
-```
-
-The user should remain in control of whether the system trust store is modified.
-
----
-
-# 14. Privilege Elevation Happens After Consent
-
-A key behavior of the launcher is:
-
-```text
-ask first
-      ↓
-request elevation only after Yes
-```
-
-It should not ask for:
-
-- UAC approval;
-- sudo password;
-- administrator authorization;
-
-before the user has chosen to install the certificate.
-
-This keeps privileged actions predictable and scoped.
-
----
-
-# 15. Windows Certificate Installation
-
-On Windows, certificate installation may require administrator elevation.
-
-The normal flow is:
-
-```text
-launcher starts
-      ↓
-certificate state checked
-      ↓
-Install the certificate now? (Y/N)
-      ↓
-Yes
-      ↓
-UAC prompt
-      ↓
-certificate installation
-      ↓
-local installation verification
-```
-
-A successful install should then allow later runs to recognize the current state.
-
----
-
-# 16. Windows UAC Cancellation
-
-If the user cancels the Windows UAC prompt:
-
-```text
-certificate installation
-      ↓
-not completed
-```
-
-The helper should report the result cleanly.
-
-A canceled elevation request must not be treated as:
-
-```text
-certificate installed successfully
-```
-
-The user can rerun the generated helper or launcher later.
-
----
-
-# 17. Windows Rerun Behavior
-
-After successful installation, a later run should normally recognize:
-
-```text
-Certificate Installation (Local): CURRENT
-```
-
-and continue without another unnecessary UAC prompt.
-
-If Windows repeatedly requests installation despite successful prior setup, see the troubleshooting section below.
-
----
-
-# 18. Windows Certificate Removal
-
-The project generates a Windows certificate-removal helper.
-
-Use the generated removal helper when intentionally cleaning up the local certificate.
-
-This is preferable to manually deleting certificates from Windows stores because:
-
-- the helper targets the project-managed certificate state;
-- manual removal can target the wrong entry;
-- the helper provides a repeatable cleanup path.
-
----
-
-# 19. Linux Certificate Installation
-
-On Linux, the certificate can require installation into the system trust store.
-
-The expected flow is:
+The intended sequence is:
 
 ```text
 launcher starts as normal user
-      ↓
-certificate state checked
-      ↓
-Install the certificate now? (Y/N)
-      ↓
+        ↓
+certificate installation required?
+        ↓
+ask user
+        ↓
 Yes
-      ↓
-sudo requested
-      ↓
-trust-store update
-      ↓
-installation verified
-      ↓
-server continues under normal user context
-```
-
-The important point is:
-
-> `sudo` should be requested only when a system-level trust operation actually requires it.
-
----
-
-# 20. Linux sudo Ordering
-
-The expected sequence is deliberately:
-
-```text
-question first
-sudo second
-```
-
-not:
-
-```text
-sudo password first
-question second
-```
-
-This prevents needless privilege prompts if the user intends to answer No.
-
----
-
-# 21. Linux Privilege Drop
-
-After privileged certificate work is complete, the server should not remain unnecessarily elevated.
-
-The project has explicitly validated behavior where the server reports returning to the ordinary user context.
-
-Conceptually:
-
-```text
-privileged trust-store operation
         ↓
-complete
+sudo only for trust-store operation
         ↓
-server privileges dropped
+verify installation
         ↓
-normal Repeater runtime
+normal server runtime
 ```
 
-This follows the principle of least privilege.
+The whole Repeater should not remain root merely because certificate installation required `sudo`.
 
 ---
 
-# 22. Linux Trust-Store Update Messages
+# 39. Linux Trust-Anchor Path Safety
 
-Linux certificate installation can invoke distribution trust-store tools.
+The current trust-anchor installation/removal path rejects unsafe destination state.
 
-These tools may print their own system messages.
+For example, the helper should not follow a symbolic link at the managed trust-anchor destination and overwrite or remove an unrelated target.
 
-For example, a trust-store refresh can produce warnings about files that are intentionally not processed as individual certificates.
+Trust-store mutation is treated as a filesystem safety boundary, not simply a copy command.
 
-Such output should be interpreted in context.
+---
 
-A system warning does not automatically mean the project certificate failed to install.
+# 40. macOS Installation
 
-The important final checks are:
+The macOS Client-CA helper uses the system keychain/trust tools to install the public Root CA into the intended machine trust context.
+
+Administrator authorization is requested only when the trust-store operation is actually needed.
+
+The helper verifies certificate identity before using the embedded public CA material.
+
+---
+
+# 41. macOS Removal
+
+The macOS removal helper uses the authenticated managed certificate identities to locate and remove managed Root CAs from the System keychain.
+
+Historical managed Root CAs can be included in the cumulative cleanup set after rollover.
+
+Unrelated certificates should not be deleted simply because they have a similar human-readable name.
+
+---
+
+# 42. Local vs. Additional Clients
+
+The server machine can install the current Root CA through the generated launcher.
+
+For another trusted LAN client:
 
 ```text
-installation command result
-+
-local certificate verification
-```
-
----
-
-# 23. Linux Rerun Behavior
-
-After a correct installation, a later Linux run should recognize the current local certificate state and avoid repeated installation work.
-
-If the launcher requests sudo every run, investigate:
-
-- trust-store location;
-- generated certificate state;
-- installation verification;
-- certificate rotation;
-- stale helper state.
-
----
-
-# 24. Linux Certificate Removal
-
-Use the generated Linux removal helper where available.
-
-A clean removal should:
-
-- remove the project-managed certificate from the expected trust location;
-- refresh the trust store where required;
-- leave unrelated certificates unchanged.
-
-Avoid manually deleting arbitrary CA files unless you are certain which entry belongs to the project.
-
----
-
-# 25. macOS Certificate Installation
-
-On macOS, local certificate installation can require administrator authorization.
-
-The generated platform helper should coordinate:
-
-- certificate state check;
-- user consent;
-- system trust installation;
-- verification;
-- Repeater startup.
-
-As on other platforms, the user should be asked before privileged trust-store modification occurs.
-
----
-
-# 26. macOS Certificate Removal
-
-Use the generated macOS removal helper where provided.
-
-The goal is to remove only the certificate state created for the Topaz Offline Download Server.
-
-Do not remove unrelated trusted certificates.
-
----
-
-# 27. Local Trust Verification
-
-After installation, the project verifies that the certificate is available in the expected local trust context.
-
-The useful result is not simply:
-
-```text
-install command returned
-```
-
-but:
-
-```text
-Local certificate installation verified.
-```
-
-This catches cases where a command was attempted but the trust state did not actually become usable.
-
----
-
-# 28. Installation Verification vs. TLS Verification
-
-These are related but distinct checks.
-
-## Installation verification
-
-Confirms the expected certificate is installed in the local trust environment.
-
-## TLS verification
-
-Confirms an actual application/client can establish HTTPS with the Repeater.
-
-A full setup should ultimately pass both.
-
----
-
-# 29. Server Certificate vs. Public Internet Certificate
-
-The project certificate is a **local serving certificate** for the offline environment.
-
-It is not intended to replace or impersonate a public certificate on the Internet.
-
-Its purpose is:
-
-```text
-trusted local Topaz hostname
+server
       ↓
-local Repeater
+Client-CA public package
+      ↓
+client installs current public Root CA
+      ↓
+client resolves supported hostnames to server
+      ↓
+client can validate Repeater HTTPS
 ```
 
-inside the user's controlled machine or trusted LAN.
+Never copy the Root CA private key to client systems.
 
 ---
 
-# 30. Trusted Local Scope
+# 43. Root CA Renewal on LAN Clients
 
-The certificate/server system is intended for:
+Because the Root CA itself is intentionally short-lived, a LAN client must receive/trust the refreshed Client-CA after Root CA renewal.
+
+The server's new leaf cannot chain successfully to a client's expired/old trust state if the client does not trust the new Root CA.
+
+This is different from ordinary 30-minute leaf rotation, which remains under the same current Root CA.
+
+---
+
+# 44. System Time Matters
+
+Certificate validity depends on time.
+
+Incorrect system time can cause:
+
+- certificate not yet valid;
+- certificate already expired;
+- unexpected renewal;
+- TLS rejection.
+
+If certificate state appears incorrect, verify the system clock before modifying trust settings manually.
+
+---
+
+# 45. Certificate Trust Does Not Validate Repository Bytes
+
+Certificate trust answers:
 
 ```text
-localhost
+Do I trust this local TLS endpoint?
 ```
 
-or:
+It does not answer:
 
 ```text
-trusted LAN
+Is this model file the expected byte sequence?
 ```
-
-It is not designed as a public Internet-facing certificate deployment.
-
-Do not expose the Repeater and its local trust model to untrusted networks unnecessarily.
-
----
-
-# 31. Certificate and LAN Clients
-
-For LAN operation, the client machine must trust the local certificate state used by the server.
-
-It is not enough for the server machine itself to trust its certificate.
-
-Conceptually:
-
-```text
-Server:
-Repeater running
-        +
-Client:
-hostname points to server
-        +
-Client:
-certificate trusted
-        =
-LAN HTTPS works
-```
-
-The exact installation workflow depends on how the current generated helpers are used.
-
----
-
-# 32. Certificate and Hostname Matching
-
-The TLS client expects the certificate/server context to match the hostname it requested.
-
-Example:
-
-```text
-requested:
-models.topazlabs.com
-```
-
-The local HTTPS environment must be prepared for that hostname.
-
-A certificate that is trusted but does not match the requested hostname can still fail validation.
-
----
-
-# 33. Hostname Mismatch
-
-Typical failure:
-
-```text
-certificate trusted
-+
-wrong hostname coverage
-=
-TLS failure
-```
-
-This is why hostname handling, SNI, and certificate generation belong to one coordinated Repeater design.
-
----
-
-# 34. SNI Context Must Stay Connection-Local
-
-The Repeater may handle several TLS connections concurrently.
-
-Each connection can request a different hostname.
-
-Correct behavior:
-
-```text
-SSLSocket A
-    ↔
-models.topazlabs.com
-
-SSLSocket B
-    ↔
-video-models.topazlabs.com
-```
-
-One connection's hostname must not overwrite another's state.
-
----
-
-# 35. SNI State Cleanup
-
-When a TLS connection closes, connection-specific SNI state should be released.
-
-This prevents stale hostname context from accidentally affecting later connections.
-
-Correct cleanup is especially important for a long-running local server.
-
----
-
-# 36. HTTP Does Not Require TLS
-
-Plain HTTP requests do not use the local certificate.
 
 Therefore:
 
 ```text
-HTTP route works
-```
-
-does not prove:
-
-```text
-HTTPS certificate works
-```
-
-Always test HTTPS independently.
-
----
-
-# 37. HTTPS-Only Routes
-
-Some routes are intentionally HTTPS-only.
-
-A successful certificate/TLS setup is therefore necessary to test those routes correctly.
-
-The project includes self-test/regression coverage for HTTPS-only behavior so an HTTP handler does not accidentally serve the same route.
-
----
-
-# 38. Certificate Rotation Lifecycle
-
-A simplified lifecycle is:
-
-```text
-Repeater starts
-      ↓
-check existing certificate
-      ↓
-still current?
-  ┌───┴────┐
-  │        │
- Yes       No
-  │        │
-  ▼        ▼
-Use it   generate new certificate
-             ↓
-      local trust current?
-          ┌──┴───┐
-          │      │
-         Yes     No
-          │      │
-          ▼      ▼
-       continue  ask user to install
-```
-
-The exact internal implementation can evolve, but the operational goal remains the same.
-
----
-
-# 39. Certificate Expiration
-
-Because the certificate is short-lived, expiration is expected if the server has not refreshed it.
-
-A stale certificate can produce TLS errors.
-
-The correct response is normally:
-
-```text
-restart current Repeater/launcher
-```
-
-so the current certificate lifecycle logic can run.
-
-Do not manually extend certificate dates.
-
----
-
-# 40. System Clock Matters
-
-Certificate validation depends on time.
-
-If the operating-system clock is significantly wrong, a certificate can appear:
-
-- not yet valid;
-- already expired.
-
-If TLS unexpectedly fails, confirm system date/time before assuming the generated certificate logic is broken.
-
----
-
-# 41. Certificate Files Should Not Be Shared Publicly
-
-The generated certificate material belongs to the user's local offline-server environment.
-
-Private certificate material should not be shared publicly or included in release examples.
-
-Documentation can show:
-
-- filenames;
-- status;
-- installation steps;
-
-without exposing private key contents.
-
----
-
-# 42. Do Not Reuse Unrelated Certificates
-
-Avoid substituting:
-
-- arbitrary self-signed certificates;
-- certificates from another project;
-- certificates generated for unrelated hostnames.
-
-The current Repeater expects certificate behavior coordinated with its own host/SNI logic.
-
----
-
-# 43. Do Not Disable TLS Verification Just to Make It Work
-
-If HTTPS fails, the correct response is to fix:
-
-- certificate generation;
-- hostname matching;
-- trust installation;
-- SNI;
-- system time;
-- client trust;
-
-rather than globally disabling certificate verification.
-
-Disabling TLS verification weakens the trust model and hides the actual configuration problem.
-
----
-
-# 44. Do Not Disable HTTPS
-
-If a supported Topaz application expects HTTPS, replacing the path with plain HTTP is not equivalent.
-
-The project specifically preserves HTTPS behavior so the application can continue using the protocol it expects.
-
----
-
-# 45. Certificate Removal Use Cases
-
-Use the removal helper when:
-
-- decommissioning the offline server;
-- cleaning up a test machine;
-- replacing a broken local trust state;
-- validating clean first-run installation behavior;
-- preparing a machine for a fresh certificate test.
-
-Removal should be intentional.
-
----
-
-# 46. Clean Reinstallation Test
-
-A useful certificate regression test is:
-
-```text
-remove project certificate
-      ↓
-start launcher
-      ↓
-certificate reported missing/not current
-      ↓
-user chooses Yes
-      ↓
-platform elevation
-      ↓
-installation verified
-      ↓
-restart
-      ↓
-status becomes CURRENT
-```
-
-This tests both first-install and rerun paths.
-
----
-
-# 47. Windows Clean Reinstallation Test
-
-A Windows validation can include:
-
-```text
-1. Remove project certificate using helper
-2. Start launcher
-3. Confirm install prompt appears
-4. Approve UAC
-5. Confirm local installation verification
-6. Restart launcher
-7. Confirm CURRENT
-```
-
-Optional negative test:
-
-```text
-cancel UAC
-```
-
-and confirm the helper reports failure cleanly.
-
----
-
-# 48. Linux Clean Reinstallation Test
-
-A Linux validation can include:
-
-```text
-1. Remove project certificate using helper
-2. Start launcher as normal user
-3. Confirm question appears before sudo
-4. Answer Yes
-5. Enter sudo credentials
-6. Confirm trust-store refresh
-7. Confirm local certificate verification
-8. Confirm runtime returns to normal user privileges
-9. Restart launcher
-10. Confirm CURRENT
-```
-
----
-
-# 49. macOS Clean Reinstallation Test
-
-A macOS validation can include:
-
-```text
-1. Remove project certificate using helper
-2. Start generated launcher
-3. Confirm install prompt
-4. Approve administrator authorization
-5. Confirm local trust verification
-6. Restart launcher
-7. Confirm current state
-```
-
----
-
-# 50. Certificate Status Messages
-
-Useful certificate status output can include states such as:
-
-```text
-CURRENT
-```
-
-or installation-required information.
-
-The exact wording can evolve.
-
-The important distinction is:
-
-```text
-current trusted state
-```
-
-vs.
-
-```text
-action required
-```
-
----
-
-# 51. Repeater Startup Ordering
-
-A healthy launcher should perform certificate work before declaring the HTTPS server ready.
-
-Conceptually:
-
-```text
-certificate preflight
-      ↓
-local trust setup
-      ↓
-local certificate verified
-      ↓
-network/hosts setup
-      ↓
-Repeater startup
-```
-
-This avoids starting an HTTPS endpoint that the client cannot trust.
-
----
-
-# 52. Certificate Prompt Placement
-
-The install question should appear at a predictable point before the local HTTPS setup proceeds.
-
-It should not be buried after unrelated server output or shown only after an unexpected privilege request.
-
-Predictable prompt placement helps users understand why the system is asking for elevation.
-
----
-
-# 53. Blank-Line / Console Formatting
-
-Certificate setup output should remain readable.
-
-For example:
-
-```text
-certificate update done.
-
-Local certificate installation verified.
-```
-
-Clear spacing matters because trust-store tools can print their own messages.
-
-The user should be able to distinguish:
-
-- operating-system output;
-- project status;
-- final verification result.
-
----
-
-# 54. Certificate Removal Helper Output
-
-Removal helpers should also fail cleanly.
-
-Examples of useful states:
-
-```text
-removed
-```
-
-```text
-not present
-```
-
-```text
-operation canceled
-```
-
-```text
-administrator authorization failed
-```
-
-A raw shell/PowerShell stack of unrelated error text should not be the only signal.
-
----
-
-# 55. Troubleshooting: Certificate Install Prompt Appears Every Run
-
-Possible causes:
-
-- install never completed;
-- wrong trust store;
-- verification cannot find the installed certificate;
-- generated certificate rotated and current one is not trusted;
-- stale certificate remains installed but does not match current state;
-- helper lacks permissions;
-- platform trust refresh failed.
-
-Recommended sequence:
-
-```text
-review current status
-      ↓
-use project removal helper
-      ↓
-perform clean reinstall
-      ↓
-restart launcher
-      ↓
-confirm CURRENT
-```
-
----
-
-# 56. Troubleshooting: Windows UAC Prompt Keeps Returning
-
-Check:
-
-- whether the previous installation was canceled;
-- whether the certificate really appears in the expected Windows store;
-- whether installation verification succeeded;
-- whether the current generated certificate changed;
-- whether endpoint security removed it.
-
-Do not assume the repeated prompt is harmless if the installation never becomes `CURRENT`.
-
----
-
-# 57. Troubleshooting: Linux sudo Appears Before the Question
-
-That is not the intended flow.
-
-The correct behavior is:
-
-```text
-ask first
-sudo second
-```
-
-If a build reverses the order, treat it as a launcher/certificate-flow defect.
-
----
-
-# 58. Troubleshooting: Linux Asks for sudo Twice
-
-Possible causes include:
-
-- separate privileged operations;
-- expired sudo credential cache;
-- failed first privileged step;
-- trust-store refresh requiring another invocation;
-- launcher defect.
-
-Review the output to determine whether both prompts correspond to legitimate separate operations.
-
-A stable current workflow should minimize unnecessary elevation.
-
----
-
-# 59. Troubleshooting: Linux Trust Warning
-
-A Linux trust-store tool can emit a warning that is not fatal.
-
-Evaluate:
-
-```text
-final command status
-+
-local certificate verification
-```
-
-rather than treating every system-generated warning as project failure.
-
-If installation verification fails, then the warning becomes relevant to investigate.
-
----
-
-# 60. Troubleshooting: Certificate Installed but Browser/Client Rejects It
-
-Check:
-
-- hostname match;
-- SNI;
-- EKU;
-- system time;
-- trust-store location;
-- whether the application uses the same OS trust store;
-- whether the application performs certificate pinning;
-- whether an old certificate is cached.
-
-The Repeater's own local installation check may pass even if a particular client uses a different trust mechanism.
-
----
-
-# 61. Troubleshooting: Wrong Certificate Presented
-
-Check:
-
-- current Repeater process;
-- certificate path;
-- stale server instance;
-- old process still bound to the HTTPS listener;
-- SNI mapping;
-- certificate regeneration state.
-
-Stop old Repeater instances before retesting.
-
----
-
-# 62. Troubleshooting: Certificate Expired
-
-Restart the current generated launcher/Repeater.
-
-The certificate lifecycle should create a current replacement when necessary.
-
-If it does not, preserve the startup output for investigation.
-
----
-
-# 63. Troubleshooting: Certificate Not Yet Valid
-
-Check system clock first.
-
-If the system time is correct, regenerate/restart using the current Repeater.
-
----
-
-# 64. Troubleshooting: TLS Works for One Host but Not Another
-
-Likely areas include:
-
-- hostname coverage;
-- SNI mapping;
-- route/certificate context;
-- client cache;
-- hosts/DNS mapping.
-
-Test the failing hostname independently.
-
----
-
-# 65. Troubleshooting: HTTP Works but HTTPS Does Not
-
-This usually points to:
-
-```text
-certificate / TLS / SNI / HTTPS listener
-```
-
-rather than repository content.
-
-Check:
-
-- HTTPS listener;
-- certificate status;
-- trust;
-- hostname;
-- SNI;
-- Repeater logs.
-
----
-
-# 66. Troubleshooting: HTTPS Works Locally but Not from LAN Client
-
-Check:
-
-- LAN client hosts/DNS mapping;
-- firewall;
-- server LAN IP;
-- certificate trust on the client;
-- client hostname;
-- HTTPS reachability.
-
-The server machine's trust state does not automatically apply to another client.
-
----
-
-# 67. Troubleshooting: Application Uses a New Hostname
-
-A new Topaz version can introduce a hostname not represented by the current server/certificate configuration.
-
-Do not manually trust or add it blindly.
-
-Use the normal project workflow:
-
-```text
-observe request
-      ↓
-review scope
-      ↓
-update Creator/Repeater configuration if appropriate
-      ↓
-regenerate
-      ↓
-test certificate/SNI
-```
-
----
-
-# 68. Troubleshooting: Stale DNS / Hosts Cache
-
-After changing local hostname routing, the client may continue using a cached public address.
-
-Possible remedies:
-
-- restart the application;
-- flush the platform DNS cache;
-- confirm hosts file;
-- confirm local IP.
-
-A TLS failure can be misleading if the client is actually reaching the public server rather than the Repeater.
-
----
-
-# 69. Troubleshooting: Multiple Repeater Instances
-
-Two Repeater instances can cause:
-
-- listener conflicts;
-- stale certificate presentation;
-- confusing logs;
-- one process using old generated state.
-
-Before certificate debugging, confirm only the intended current Repeater instance is active.
-
----
-
-# 70. Certificate and Repository Integrity Are Separate
-
-A perfectly valid certificate does not prove the repository is valid.
-
-Likewise, a perfectly verified repository cannot be used over HTTPS if the certificate setup fails.
-
-The complete trusted path is:
-
-```text
-verified repository
-        +
-correct hostname routing
-        +
-trusted certificate
-        +
-correct SNI
-        =
-successful local HTTPS serving
-```
-
----
-
-# 71. Certificate and Recovery Are Separate
-
-An unknown resource request can arrive over a perfectly healthy TLS connection.
-
-That does not mean the requested asset is trusted.
-
-The flow remains:
-
-```text
-TLS succeeds
-      ↓
-request reaches Repeater
-      ↓
-asset unknown
-      ↓
-Error.txt / recovery workflow
-```
-
-TLS authenticates the local serving channel; it does not automatically validate unknown repository content.
-
----
-
-# 72. Certificate and HTTP-to-HTTPS Recovery
-
-A legacy application can request an HTTP URL while the project retrieves the asset from an HTTPS twin.
-
-The local certificate is relevant to the local HTTPS serving path, while source selection remains part of recovery.
-
-These are distinct trust layers.
-
----
-
-# 73. Certificate Security Principles
-
-The certificate subsystem follows several principles.
-
-## Principle 1
-
-```text
-Use HTTPS where the application expects HTTPS.
-```
-
-## Principle 2
-
-```text
-Ask before modifying the system trust store.
-```
-
-## Principle 3
-
-```text
-Request elevation only when necessary.
-```
-
-## Principle 4
-
-```text
-Keep normal server runtime unprivileged where possible.
-```
-
-## Principle 5
-
-```text
-Preserve hostname/SNI identity.
-```
-
-## Principle 6
-
-```text
-Verify installation rather than assuming it succeeded.
-```
-
-## Principle 7
-
-```text
-Rotate short-lived local certificate state instead of depending on stale permanent material.
-```
-
----
-
-# 74. Local Trust Boundaries
-
-The certificate system sits at several trust boundaries.
-
-## OS trust boundary
-
-```text
-certificate file exists
+TLS works
       ≠
-certificate is trusted
+repository integrity verified
 ```
 
-## Hostname boundary
-
-```text
-certificate trusted
-      ≠
-certificate matches requested hostname
-```
-
-## Usage boundary
-
-```text
-certificate trusted
-      ≠
-certificate valid for server authentication
-```
-
-## Runtime boundary
-
-```text
-certificate installed
-      ≠
-Repeater actually loaded that certificate
-```
-
-All applicable layers matter.
+The SHA-256 Verifier remains responsible for repository integrity.
 
 ---
 
-# 75. Certificate State Machine
+# 46. Repository Integrity Does Not Fix TLS
 
-A simplified state model:
+The reverse is also true.
 
 ```text
-                   ┌─────────────────────┐
-                   │ Repeater / Launcher │
-                   └──────────┬──────────┘
-                              │
-                              ▼
-                     ┌─────────────────┐
-                     │Certificate Current?│
-                     └───────┬─────────┘
-                          Yes│No
-                             │
-                 ┌───────────┘ └────────────┐
-                 ▼                          ▼
-              USE CURRENT            CREATE/ROTATE
-                                            │
-                                            ▼
-                                 ┌────────────────────┐
-                                 │Trusted Locally?    │
-                                 └────────┬───────────┘
-                                      Yes│No
-                                         │
-                              ┌──────────┘ └─────────┐
-                              ▼                      ▼
-                           CONTINUE             ASK USER
-                                                    │
-                                              Yes   │   No
-                                                    │
-                                           ┌────────┘ └──────┐
-                                           ▼                 ▼
-                                    REQUEST ELEVATION      CONTINUE
-                                    INSTALL / VERIFY       WITHOUT INSTALL
+Verifier PASS
+      ≠
+client trusts local HTTPS
 ```
 
-The exact runtime behavior depends on current platform and release logic.
+A perfectly verified repository can still fail to serve through HTTPS if:
+
+- Root CA is not trusted;
+- leaf expired;
+- hostname is missing;
+- SNI is wrong;
+- local routing is wrong.
+
+The trust layers are intentionally separate.
 
 ---
 
-# 76. Certificate in the Full System
+# 47. Certificate Files Are Managed State
+
+Do not manually substitute certificate/key files during normal use.
+
+The project validates relationships among:
+
+- Root CA;
+- Root CA private key;
+- server certificate;
+- server private key;
+- expected hostname coverage;
+- trust-store identity;
+- rollover history.
+
+Manual replacement can create a state that looks plausible by filename while violating those relationships.
+
+---
+
+# 48. Safe Certificate Directories
+
+The current code validates managed CA directories before writing certificate state.
+
+A managed CA path that has become a symbolic link or an unexpected non-directory is rejected.
+
+This applies the same broad engineering principle used elsewhere in the project:
 
 ```text
-Creator
-   ↓
-generates Repeater + platform helpers
-   ↓
-Launcher
-   ↓
-certificate preflight
-   ↓
-local trust established
-   ↓
-hostname routing
-   ↓
-Repeater starts
-   ↓
-Topaz application
-   ↓
-TLS/SNI
-   ↓
-local repository served
+expected pathname
+      ≠
+automatic authority over whatever now occupies it
 ```
 
 ---
 
-# 77. Normal Day-to-Day Certificate Behavior
+# 49. Root CA Generation
 
-After successful setup, normal startup should be simple:
+The Root CA is generated locally.
+
+The current implementation can use an available OpenSSL implementation where appropriate while retaining validation of the resulting certificate/key pair.
+
+The generated Root CA is checked before it becomes current project trust state.
+
+---
+
+# 50. Server Leaf Generation
+
+The server leaf is generated using the current Root CA as issuer.
+
+Its generated extensions include:
+
+- non-CA Basic Constraints;
+- TLS server key usage;
+- Web Server Authentication EKU;
+- Subject Alternative Names for required hostnames;
+- issuer/subject key identifiers used by the certificate chain.
+
+The leaf must validate against the managed Root CA before use.
+
+---
+
+# 51. Current-State Reuse
+
+If the Root CA and leaf remain valid under current policy:
+
+```text
+startup
+      ↓
+validate current state
+      ↓
+reuse
+```
+
+Regeneration is not performed merely because the server restarted.
+
+The current-state checks determine whether existing TLS material can still be used.
+
+---
+
+# 52. Leaf Rotation
+
+If the server leaf is stale or too near expiration:
+
+```text
+Root CA still valid
+      ↓
+generate new server leaf
+      ↓
+validate chain / SAN / EKU
+      ↓
+use new leaf
+```
+
+The client trust store remains unchanged because the Root CA remains the same.
+
+---
+
+# 53. Root CA Rollover
+
+If the Root CA no longer satisfies current validity requirements:
+
+```text
+authenticate current CA state
+      ↓
+preserve authenticated public history
+      ↓
+generate new Root CA
+      ↓
+generate refreshed Client-CA package
+      ↓
+generate leaf signed by new Root CA
+      ↓
+new Root CA trust required
+```
+
+The project refuses rollover when existing CA state cannot be authenticated safely enough to preserve cleanup provenance.
+
+---
+
+# 54. Removal Helpers Are Generated State
+
+Use the removal helper generated by the current project package.
+
+The helper can contain knowledge of:
+
+- current managed Root CA;
+- authenticated historical managed Root CAs;
+- verified legacy certificate identities.
+
+An older helper may not know about newer rollover history.
+
+---
+
+# 55. When to Remove the Root CA
+
+Removal is appropriate when:
+
+- the offline HTTPS environment is being retired;
+- the server/client no longer needs to trust it;
+- a clean trust-state test is being performed;
+- project instructions specifically require cleanup.
+
+Do not remove the current Root CA while expecting the same client to continue accepting the Repeater's HTTPS certificate.
+
+---
+
+# 56. Normal Day-to-Day Certificate Behavior
+
+Typical startup under one still-current Root CA is:
 
 ```text
 start launcher
       ↓
-certificate status checked
+certificate state checked
       ↓
-CURRENT
+Root CA current
+      ↓
+server leaf current or rotated
+      ↓
+local trust CURRENT
       ↓
 continue
 ```
 
-The user should not have to manually reinstall the certificate every time.
+Manual trust installation should not be required merely because the leaf rotated.
 
 ---
 
-# 78. When Certificate Work Is Expected
+# 57. When Trust Installation Is Expected
 
-Certificate work is expected when:
+Root CA trust installation can be required when:
 
-- first installing the project;
-- the current short-lived certificate needs regeneration;
-- trust state was removed;
-- the machine was restored or changed;
-- a clean certificate test is being performed;
-- platform trust state became inconsistent.
-
----
-
-# 79. When Certificate Work Is Not Expected
-
-Repeated manual certificate installation should not be needed simply because:
-
-- the Downloader ran;
-- the Verifier ran;
-- a model file changed;
-- a new repository asset was downloaded.
-
-Certificate state is tied to local HTTPS, not individual repository content.
+- first setting up the project;
+- the Root CA rolled to a new identity;
+- trust was manually removed;
+- a new client machine is added;
+- the operating-system trust store was restored/reset;
+- local trust state no longer matches the current project CA.
 
 ---
 
-# 80. Certificate Maintenance Checklist
+# 58. When Trust Installation Is Not Caused by Repository Content
 
-- [ ] Use the generated current launcher/helpers.
-- [ ] Keep the Repeater matched to the current Creator build.
-- [ ] Confirm certificate status at startup.
-- [ ] Install only when prompted and intended.
-- [ ] Confirm local installation verification.
-- [ ] Keep normal runtime unprivileged.
-- [ ] Use generated removal helpers for cleanup.
-- [ ] Avoid manually modifying certificate contents.
-- [ ] Check system clock when TLS validity looks wrong.
-- [ ] Restart the Repeater after certificate rotation.
+A new model download does not inherently require a new Root CA.
+
+Neither does:
+
+- Downloader repair;
+- Verifier execution;
+- a new discovered model;
+- changing install selection;
+- replacing one repository asset.
+
+Certificate state protects the local HTTPS endpoint, not individual model-file identities.
 
 ---
 
-# 81. Windows Validation Checklist
+# 59. Troubleshooting: HTTPS Fails
 
-- [ ] First-run prompt appears.
-- [ ] UAC occurs only after user agrees.
-- [ ] Install succeeds.
-- [ ] Local installation verifies.
-- [ ] Repeater starts.
+Check:
+
+- local hostname resolves to the intended server;
+- Repeater is running;
+- current Root CA is trusted;
+- server leaf is current;
+- server leaf chains to the current Root CA;
+- requested hostname appears in SAN coverage;
+- system time is correct;
+- SNI hostname is correct;
+- local firewall/listener state is correct.
+
+Do not replace expected repository hashes to solve a TLS problem.
+
+---
+
+# 60. Troubleshooting: Certificate Says CURRENT but HTTPS Fails
+
+`CURRENT` addresses the managed trust-installation state.
+
+HTTPS can still fail because of:
+
+- wrong hostname routing;
+- expired/replaced leaf;
+- SNI mismatch;
+- stale running Repeater;
+- application-specific trust behavior;
+- wrong system time.
+
+Separate trust-store status from the rest of the TLS path.
+
+---
+
+# 61. Troubleshooting: Root CA Rolled
+
+After Root CA renewal:
+
+1. use the refreshed Client-CA package;
+2. install the new public Root CA on required clients;
+3. confirm hostname routing;
+4. restart/retry the Repeater if appropriate;
+5. retest HTTPS.
+
+Historical managed Root CAs can later be removed with the current cumulative removal helper.
+
+---
+
+# 62. Troubleshooting: Repeated Elevation Prompt
+
+If the same still-current Root CA is already installed but every startup asks to install it again, inspect:
+
+- trust-store status detection;
+- certificate thumbprint;
+- wrong user/system trust scope;
+- stale generated helper;
+- project copy mismatch.
+
+Repeated elevation should not be normal when the expected trust state is already current.
+
+---
+
+# 63. Troubleshooting: Linux sudo Appears Before Consent
+
+The intended flow is:
+
+```text
+prompt first
+      ↓
+sudo only after Yes
+```
+
+A launcher that requests `sudo` before the user consents to the trust-store change is not following the intended privilege order.
+
+---
+
+# 64. Troubleshooting: Removal Refuses a Certificate
+
+A removal helper can intentionally refuse deletion when the installed certificate bytes do not match an authenticated managed identity.
+
+That failure should be investigated.
+
+Do not weaken the helper to delete an unrelated trust-store entry merely because it occupies an expected name/thumbprint context.
+
+---
+
+# 65. Certificate Security Principles
+
+```text
+Trust the Root CA, not each rotating leaf.
+```
+
+```text
+Keep Root CA private key server-side.
+```
+
+```text
+Verify certificate/key relationships before reuse.
+```
+
+```text
+Require server-authentication capability for the TLS leaf.
+```
+
+```text
+Preserve exact hostname coverage.
+```
+
+```text
+Keep SNI connection-local.
+```
+
+```text
+Ask before elevation.
+```
+
+```text
+Run the server unprivileged where practical.
+```
+
+```text
+Authenticate historical managed CA identities before cleanup.
+```
+
+```text
+Fail closed on unsafe certificate/trust-store paths.
+```
+
+---
+
+# 66. Platform Validation Checklist
+
+## Windows
+
+- [ ] Root CA install prompt appears only when needed.
+- [ ] UAC follows user consent.
+- [ ] expected Root CA installs into the machine trust store.
+- [ ] installation verifies.
+- [ ] current state is recognized on rerun.
 - [ ] HTTPS request succeeds.
-- [ ] Rerun reports `CURRENT`.
-- [ ] Removal helper works.
-- [ ] UAC cancellation is handled cleanly.
+- [ ] cancellation is handled cleanly.
+- [ ] cumulative removal helper verifies and removes managed identities.
 
----
+## Linux
 
-# 82. Linux Validation Checklist
+- [ ] launcher starts as normal user.
+- [ ] install question appears before `sudo`.
+- [ ] supported trust-store family is detected.
+- [ ] trust anchor path is safe.
+- [ ] Root CA installation succeeds.
+- [ ] trust-store update succeeds.
+- [ ] installation verifies.
+- [ ] normal Repeater runtime is not unnecessarily root.
+- [ ] removal verifies managed identity before deletion.
 
-- [ ] Launcher begins as normal user.
-- [ ] Install question appears before sudo.
-- [ ] sudo is requested only after Yes.
-- [ ] Trust-store installation succeeds.
-- [ ] Local installation verifies.
-- [ ] Server returns to normal user privileges.
+## macOS
+
+- [ ] generated helper runs.
+- [ ] authorization follows consent.
+- [ ] public Root CA installs into intended System keychain trust.
+- [ ] installation verifies.
 - [ ] HTTPS request succeeds.
-- [ ] Rerun recognizes current state.
-- [ ] Removal helper cleans up correctly.
+- [ ] current state is recognized.
+- [ ] cumulative removal helper removes only authenticated managed identities.
 
 ---
 
-# 83. macOS Validation Checklist
+# 67. Release Validation Checklist
 
-- [ ] Generated launcher runs.
-- [ ] Install question appears.
-- [ ] Administrator authorization is requested only after consent.
-- [ ] Certificate trust installation succeeds.
-- [ ] Local installation verifies.
-- [ ] HTTPS request succeeds.
-- [ ] Rerun recognizes current state.
-- [ ] Removal helper works.
+For certificate/TLS changes:
 
----
-
-# 84. Release Validation Checklist
-
-For a stable project release:
-
-- [ ] Certificate generation succeeds.
-- [ ] Certificate lifetime policy is correct.
-- [ ] TLS Web Server Authentication EKU is present.
-- [ ] Supported hostname context is correct.
-- [ ] SNI mapping works.
-- [ ] Concurrent SNI connections remain isolated.
-- [ ] Connection cleanup works.
-- [ ] First-install path works.
-- [ ] Current-state path works.
-- [ ] Rotation path works.
-- [ ] Windows install works.
-- [ ] Windows removal works.
-- [ ] Windows UAC cancellation is clean.
-- [ ] Linux install works.
-- [ ] Linux prompt precedes sudo.
-- [ ] Linux privilege drop works.
-- [ ] Linux removal works.
-- [ ] macOS install works.
-- [ ] macOS removal works.
-- [ ] HTTPS-only route test passes.
-- [ ] HTTP/HTTPS collision regression test passes.
-- [ ] Full Repeater HTTPS self-test passes.
+- [ ] four-hour Root CA policy passes.
+- [ ] Root CA renewal window is correct.
+- [ ] Root CA Basic Constraints identify a CA.
+- [ ] Root CA certificate/private-key pair matches.
+- [ ] 30-minute leaf policy passes.
+- [ ] leaf renewal behavior passes.
+- [ ] leaf is not a CA.
+- [ ] TLS Web Server Authentication EKU is present/accepted.
+- [ ] required SAN hostnames are covered.
+- [ ] leaf chains to the managed Root CA.
+- [ ] SNI routing passes.
+- [ ] concurrent SNI connections remain isolated.
+- [ ] HTTP/HTTPS connection identity remains isolated.
+- [ ] Client-CA package contains no private Root CA material.
+- [ ] Client-CA rollover history authenticates correctly.
+- [ ] Windows install/remove passes.
+- [ ] Linux install/remove passes.
+- [ ] macOS install/remove passes.
+- [ ] unsafe trust-anchor paths fail closed.
+- [ ] legacy managed certificate cleanup remains controlled.
+- [ ] rotating CA-signed leaf is not treated as a Root-store deletion target.
+- [ ] full Repeater HTTPS tests pass.
 
 ---
 
-# 85. Certificate Responsibility Summary
+# 68. Responsibility Summary
 
 | Area | Responsibility |
 | --- | --- |
-| **Generation** | Create current local TLS certificate material |
-| **Lifetime** | Use the current short-lived certificate policy |
-| **EKU** | Include TLS Web Server Authentication usage |
+| **Root CA** | Provide the short-lived local trust anchor |
+| **Root CA key** | Remain server-side and sign local TLS state |
+| **Server leaf** | Present current HTTPS identity to clients |
+| **SAN** | Cover required supported hostnames |
+| **EKU** | Permit TLS Web Server Authentication |
 | **SNI** | Preserve requested hostname per TLS connection |
-| **Installation** | Add project certificate to local trust when approved |
-| **Verification** | Confirm local installation actually succeeded |
-| **Rotation** | Replace stale/expired certificate state |
-| **Windows** | Coordinate UAC and Windows trust-store behavior |
-| **Linux** | Coordinate sudo/trust-store update and privilege drop |
-| **macOS** | Coordinate administrator authorization and local trust |
-| **Removal** | Provide generated cleanup helper |
-| **Rerun** | Recognize and report current trusted state |
+| **Client-CA package** | Distribute only public trust material and helpers |
+| **Install helpers** | Validate and install the expected Root CA |
+| **Rollover history** | Preserve authenticated prior managed public CA identities |
+| **Removal helpers** | Verify and remove only managed trust identities |
+| **Platform launchers** | Coordinate consent, elevation, trust setup, and server startup |
+| **Verifier** | Validate repository bytes separately from TLS trust |
 
 ---
 
-# 86. Where to Go Next
+# 69. Where to Go Next
 
-The next page documents the repository manifests, inventory roles, and how logical asset state maps to physical files:
+The next page documents the manifests, inventories, and persistent metadata that describe the repository:
 
 **[10. Manifests & Asset Inventory](Manifests-and-Asset-Inventory)**
 
 Related pages:
 
 - **[HTTPS Server / Repeater](HTTPS-Server-and-Repeater)**
+- **[Installation & Quick Start](Installation-and-Quick-Start)**
 - **[Architecture / How It Works](Architecture-and-How-It-Works)**
 - **[Offline Download Creator](Offline-Download-Creator)**
-- **[Downloader](Downloader)**
 - **[SHA-256 Verifier](SHA-256-Verifier)**
-- **[Troubleshooting](Troubleshooting)**
+- **[Integrity & Trust Model](Integrity-and-Trust-Model)**
 - **[Testing & Self-Test](Testing-and-Self-Test)**
+- **[Troubleshooting](Troubleshooting)**
 
 ---
 
