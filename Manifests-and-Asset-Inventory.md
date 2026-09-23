@@ -1,2145 +1,1652 @@
 # Manifests & Asset Inventory
 
-> The **Manifests & Asset Inventory** subsystem describes what the **Topaz Offline Download Server** knows, what it expects to exist, what it has discovered at runtime, and how logical Topaz requests map to physical files in the local repository.
+> The **Manifests & Asset Inventory** subsystem describes the resources known by the **Topaz Offline Download Server**, their integrity metadata, their physical repository relationships, and the persistent state learned through runtime recovery.
 
-The manifests are generated and maintained by the **[Offline Download Creator](Offline-Download-Creator)** and are consumed by the **[Downloader](Downloader)**, **[SHA-256 Verifier](SHA-256-Verifier)**, and **[HTTPS Server / Repeater](HTTPS-Server-and-Repeater)**.
+These files are operational project state.
+
+They are consumed by the **Creator**, **Downloader**, **SHA-256 Verifier**, and **Server Repeater**.
+
+For the broader trust rules, see **[Integrity & Trust Model](Integrity-and-Trust-Model)**.
 
 ---
 
-# 1. Current Release Baseline
-
-This page documents the manifest and inventory model used by the current project baseline:
+# 1. Current Implementation
 
 ```text
-Topaz Offline Download Creator
-Version: 7.0.3
-Build:   262
+Topaz Offline Download Creator 7.0.3
+Build 262
 ```
 
-The exact manifest filenames and schema fields can evolve between releases, but the architectural roles described on this page remain the same.
+The current manifest architecture separates frozen reference inventory from mutable runtime-discovery state.
+
+That separation is intentional.
 
 ---
 
 # 2. Why the Project Uses Manifests
 
-The repository is more than a directory full of model files.
+The repository is more than a directory containing files.
 
-The project also needs structured metadata describing:
+The project also needs structured information describing:
 
-- what assets are known;
-- which hostnames and URLs refer to them;
-- where those assets belong locally;
-- whether multiple URLs refer to the same physical file;
-- which assets have authoritative size information;
-- which assets have authoritative SHA-256 information;
-- which assets were recovered dynamically;
-- where recovered assets came from;
-- which assets are eligible to be served;
-- which state must agree across manifests.
-
-The manifests provide that structure.
+- what logical resources are known;
+- which URLs refer to them;
+- where those resources belong in the Mirror;
+- expected file size;
+- expected SHA-256;
+- which logical routes share one physical file;
+- which application/version snapshot owns a record;
+- what the Repeater may serve;
+- what was discovered later;
+- what source established recovered state;
+- what state must survive Creator reruns;
+- what the Verifier must independently confirm.
 
 Conceptually:
 
 ```text
-Physical files
-      +
-Manifest / inventory metadata
-      =
-Usable offline repository
+physical repository
+       +
+inventory / manifest state
+       =
+usable offline repository
 ```
 
 ---
 
-# 3. The Three Core Manifest Roles
+# 3. Five Main Manifest / Inventory Roles
 
-The project architecture revolves around three major manifest roles:
+The current project has five major classes of repository metadata:
 
 ```text
+Frozen Snapshot Manifests
 Manifest Index
 Server Assets
+Discovered Inventory
 Discovered Assets
 ```
 
-They are related, but they do not serve identical purposes.
+They are related but not interchangeable.
 
-At a high level:
+---
+
+# 4. High-Level Relationship
 
 ```text
-                  ┌────────────────────┐
-                  │   Manifest Index   │
-                  └─────────┬──────────┘
-                            │
-               ┌────────────┴────────────┐
-               │                         │
-               ▼                         ▼
-     ┌──────────────────┐      ┌────────────────────┐
-     │   Server Assets  │      │ Discovered Assets  │
-     └─────────┬────────┘      └──────────┬─────────┘
-               │                          │
-               └────────────┬─────────────┘
-                            ▼
-                 ┌─────────────────────┐
-                 │ Physical Repository │
-                 └─────────────────────┘
+                    Manifest Index
+                         │
+                         ▼
+                Frozen Snapshots
+                         │
+                         ▼
+                Frozen Inventory
+                         │
+              ┌──────────┴──────────┐
+              │                     │
+              ▼                     ▼
+      Installation Selection   Physical Mirror
+              │                     ▲
+              ▼                     │
+       Active Requirements           │
+                                     │
+          Discovered Inventory ──────┤
+                                     │
+          Discovered Assets ─────────┤
+                                     │
+             Server Assets ──────────┘
+```
+
+The frozen snapshots establish the preserved reference inventory.
+
+Dynamic manifests extend or describe runtime state without rewriting those frozen snapshots.
+
+---
+
+# 5. Current Frozen Inventory Summary
+
+The current frozen Build 262 inventory contains:
+
+```text
+Snapshot Manifests          : 11
+Logical Inventory Entries   : 1099
+Known Logical Inventory Size: 229.91 GB
+Unique Physical Files       : 927
+Known Unique Physical Size  : 197.20 GB
+```
+
+Dynamic discovered inventory is added separately when present.
+
+The current Creator calculates the live totals at runtime.
+
+---
+
+# 6. Logical vs. Physical Inventory
+
+The project intentionally tracks logical and physical counts separately.
+
+Example:
+
+```text
+logical URL A ─┐
+               ├──► physical file X
+logical URL B ─┘
+```
+
+Therefore:
+
+```text
+logical inventory entries
+      ≠
+unique physical files
+```
+
+The current frozen state contains:
+
+```text
+1099 logical entries
+927 unique physical files
+```
+
+The difference represents explicit shared physical relationships, not missing files.
+
+---
+
+# 7. Same Filename Is Not Enough
+
+Two resources are not considered identical merely because their filenames match.
+
+Relevant identity can include:
+
+```text
+URL
+hostname
+path
+relative Mirror path
+size
+SHA-256
+snapshot membership
+source/provenance
+```
+
+Therefore:
+
+```text
+same filename
+      ≠
+same logical asset
+```
+
+and:
+
+```text
+same bytes
+      ≠
+same route identity
 ```
 
 ---
 
-# 4. Manifest Index
+# 8. Manifests Directory
 
-The **Manifest Index** acts as an integrity-aware reference point for the generated manifest set.
-
-The exact generated filename is defined by the current Creator release and should not be treated as a permanent public interface.
-
-The index is intended to tell the project:
+Current manifest/state files are stored beneath the generated:
 
 ```text
-which generated manifest state should be trusted
+Manifests/
 ```
 
-rather than blindly accepting any JSON file with a familiar name.
+directory.
+
+Important current filenames include:
+
+```text
+Topaz_Offline_Download_Creator_Manifest_Index.v2.json
+Topaz_Offline_Download_Creator_Server_Assets_Manifest.json
+Topaz_Offline_Download_Creator_Discovered_Inventory.v2.json
+Topaz_Offline_Download_Creator_Discovered_Assets.v2.json
+Topaz_Offline_Download_Creator_Install_Selection.json
+Topaz_Offline_Download_Creator_SHA256_Repair.json
+```
+
+Not every file in this directory has the same trust role.
 
 ---
 
-# 5. Manifest Index Responsibilities
+# 9. Frozen Snapshot Manifests
 
-The Manifest Index can provide information used to establish:
+Frozen snapshot manifests describe the preserved application/version inventories built into the current Creator.
 
-- expected manifest identity;
-- expected manifest version;
-- expected integrity;
-- current generated state;
-- relationships among authoritative manifest files.
-
-Conceptually:
+The current snapshot schema is:
 
 ```text
-Manifest Index
-      │
-      ├── identifies manifest A
-      ├── identifies manifest B
-      └── anchors their integrity
-```
-
-The Verifier can use this state before trusting downstream records.
-
----
-
-# 6. Why the Manifest Index Matters
-
-Without an index or equivalent integrity anchor, a user or process could accidentally replace:
-
-```text
-current generated manifest
+topaz-offline-snapshot-manifest-v2
 ```
 
 with:
 
 ```text
-older or modified manifest
+manifest_format: 2
+hash_algorithm : SHA256
 ```
 
-and the rest of the project might still parse it successfully.
-
-But:
-
-```text
-valid JSON
-      ≠
-trusted manifest
-```
-
-The Manifest Index helps separate syntax from trust.
+Each snapshot represents a captured inventory group rather than mutable runtime recovery state.
 
 ---
 
-# 7. Manifest Trust Comes Before Manifest Use
+# 10. Current Snapshot Families
 
-The safe order is:
+The frozen inventory currently includes application/resource groups associated with:
+
+- Gigapixel 1.3.1;
+- Gigapixel 8.4.4;
+- Photo 1.6.1;
+- Photo AI 4.0.1;
+- Video 1.6.1;
+- Video 1.7.0;
+- Sharpen AI 4.1.0;
+- Raw Models;
+- Video AI 7.1.5 supplemental packages;
+- Video 1.6.1 supplemental packages;
+- Starlight 2.5 supplemental inventory.
+
+For version details, see **[Supported Applications & Versions](Supported-Applications-and-Versions)**.
+
+---
+
+# 11. Snapshot Records
+
+A normal frozen record contains information conceptually equivalent to:
+
+```json
+{
+  "url": "https://host/path/file",
+  "relative_path": "path/file",
+  "size_bytes": 123456,
+  "sha256": "..."
+}
+```
+
+The exact schema can contain additional snapshot/source metadata.
+
+The important relationship is:
 
 ```text
-locate manifest
+logical URL
++
+Mirror-relative path
++
+expected size
++
+expected SHA-256
+```
+
+---
+
+# 12. URL and Mirror Path Must Agree
+
+For a frozen V2 record, the URL path must correspond to the expected Mirror-relative path.
+
+Conceptually:
+
+```text
+https://host/a/b/file.tz3
+               │
+               ▼
+Mirror/a/b/file.tz3
+```
+
+A manifest record whose URL path and expected relative path disagree is rejected.
+
+This protects against a record describing one network identity while silently installing somewhere unrelated.
+
+---
+
+# 13. Snapshot File-List Checksum
+
+Each frozen snapshot contains a SHA-256 over its canonical file-record list.
+
+Conceptually:
+
+```text
+files[]
+   ↓
+canonical JSON
+   ↓
+SHA-256
+   ↓
+files_payload_sha256
+```
+
+The Manifest Index also carries the corresponding expected snapshot payload checksum.
+
+The snapshot and index must agree.
+
+---
+
+# 14. Snapshot Counts
+
+Each snapshot records aggregate metadata such as:
+
+```text
+logical_entries
+unique_physical_files
+expected_total_size_bytes
+```
+
+Those stored values are recalculated and checked.
+
+The project does not accept a snapshot merely because its individual records parse.
+
+---
+
+# 15. Cross-Snapshot Physical Integrity
+
+Different snapshots can legitimately refer to the same Mirror-relative physical file.
+
+When that occurs, the integrity metadata must agree.
+
+Valid:
+
+```text
+Snapshot A
+path X
+size S
+hash H
+
+Snapshot B
+path X
+size S
+hash H
+```
+
+Invalid:
+
+```text
+Snapshot A
+path X
+size/hash A
+
+Snapshot B
+path X
+different size/hash B
+```
+
+Conflicting byte identity for one physical destination is rejected.
+
+---
+
+# 16. Host Aliases
+
+Several logical URLs can intentionally refer to one physical path.
+
+The Manifest Index tracks aggregate alias relationships such as approved host-alias paths.
+
+These aliases remain logical references.
+
+They do not create duplicate physical files merely to preserve different URLs.
+
+---
+
+# 17. Manifest Index
+
+The current Manifest Index filename is:
+
+```text
+Topaz_Offline_Download_Creator_Manifest_Index.v2.json
+```
+
+Its schema is:
+
+```text
+topaz-offline-manifest-index-v2
+```
+
+and its manifest format is:
+
+```text
+2
+```
+
+The index anchors the frozen snapshot set.
+
+---
+
+# 18. Manifest Index Responsibilities
+
+The Manifest Index describes and validates aggregate frozen state such as:
+
+- expected snapshot list;
+- manifest count;
+- snapshot identity;
+- per-snapshot payload SHA-256;
+- per-snapshot logical counts;
+- per-snapshot physical counts;
+- complete physical inventory checksum;
+- logical inventory total;
+- physical-file total;
+- logical byte total;
+- physical byte total;
+- repeated logical-path/reference counts;
+- approved host-alias counts.
+
+It is more than a filename list.
+
+---
+
+# 19. Manifest-List Checksum
+
+The ordered/indexed snapshot list has its own canonical SHA-256.
+
+Conceptually:
+
+```text
+Manifest Index.manifests[]
+        ↓
+canonical representation
+        ↓
+SHA-256
+        ↓
+manifests_payload_sha256
+```
+
+This detects unexpected changes to the snapshot list itself.
+
+---
+
+# 20. Physical Inventory Checksum
+
+The complete deduplicated physical inventory also has a canonical SHA-256.
+
+Conceptually:
+
+```text
+all frozen logical records
+        ↓
+deduplicate by physical path
+        ↓
+validate size/hash agreement
+        ↓
+canonical physical record list
+        ↓
+SHA-256
+```
+
+This binds the aggregate physical inventory to the expected current build.
+
+---
+
+# 21. Frozen Inventory Is Pinned
+
+The generated Verifier pins:
+
+- the Manifest Index bytes;
+- each frozen index-listed snapshot's bytes.
+
+Therefore:
+
+```text
+frozen index/snapshot state
+=
+generation-time pinned state
+```
+
+This is intentionally different from dynamic discovery state.
+
+---
+
+# 22. Validated Bytes Must Be Consumed
+
+A critical rule is:
+
+```text
+manifest bytes validated
+        =
+manifest bytes parsed
+```
+
+The Verifier does not intentionally validate one manifest object and then reopen a mutable pathname and trust whatever now occupies it.
+
+This protects the frozen manifest trust boundary from check/use replacement.
+
+---
+
+# 23. Dynamic Manifests Are Not Frozen Snapshots
+
+The following files are deliberately **not** pinned as immutable frozen snapshots:
+
+```text
+Discovered Inventory
+Discovered Assets
+```
+
+They can legitimately change after runtime recovery.
+
+They are instead validated through their own:
+
+- schema;
+- schema version;
+- path policy;
+- count fields;
+- canonical payload checksum;
+- record normalization;
+- provenance rules.
+
+This allows recovery without weakening frozen inventory integrity.
+
+---
+
+# 24. Server Assets
+
+Current filename:
+
+```text
+Topaz_Offline_Download_Creator_Server_Assets_Manifest.json
+```
+
+Server Assets describes explicit resources available to the serving architecture.
+
+Its purpose is different from the frozen model snapshot inventory.
+
+---
+
+# 25. Server Assets Role
+
+Server Assets can contain:
+
+- generated embedded support assets;
+- explicit support/static resources;
+- recovered support resources;
+- route source information;
+- local relative path;
+- size;
+- SHA-256;
+- source URL/provenance.
+
+It helps the Repeater answer:
+
+> Which approved local resource corresponds to this request?
+
+---
+
+# 26. Server Assets Schema State
+
+The current Server Assets manifest includes fields such as:
+
+```text
+schema_version
+creator_version
+creator_build
+mirror_relative_root
+hash_algorithm
+asset_count
+records_payload_sha256
+files
+```
+
+The current schema version is:
+
+```text
+1
+```
+
+The expected mirror root is:
+
+```text
+Mirror
+```
+
+and the hash algorithm is:
+
+```text
+SHA256
+```
+
+---
+
+# 27. Server Assets Payload Checksum
+
+The `files` records are canonicalized and protected by:
+
+```text
+records_payload_sha256
+```
+
+The stored:
+
+```text
+asset_count
+```
+
+must also match the number of records.
+
+A structurally parseable Server Assets JSON document is not accepted when its payload checksum or count is inconsistent.
+
+---
+
+# 28. Server Assets Is Rebuilt and Reconciled
+
+The Creator does not simply reuse every record from the previous Server Assets file.
+
+During rebuild it can combine:
+
+```text
+current embedded support
++
+valid surviving dynamic support
++
+current Discovered Assets
+```
+
+while pruning state that is now owned elsewhere.
+
+---
+
+# 29. Ownership Precedence
+
+A dynamic Server Assets record should not survive when its physical destination is now owned by stronger current project state such as:
+
+```text
+embedded baseline
+frozen V2 inventory
+Discovered Inventory
+```
+
+This prevents stale recovery provenance from overriding the current inventory owner.
+
+---
+
+# 30. Discovered Inventory
+
+Current filename:
+
+```text
+Topaz_Offline_Download_Creator_Discovered_Inventory.v2.json
+```
+
+Schema:
+
+```text
+topaz-offline-discovered-inventory-v2
+```
+
+Schema version:
+
+```text
+2
+```
+
+This manifest stores recovered model/package inventory not already owned by the frozen/base inventory.
+
+---
+
+# 31. What Belongs in Discovered Inventory
+
+Discovered Inventory is intended for runtime-learned inventory-like resources such as model/package files that were not part of the original frozen snapshot set.
+
+A record can preserve:
+
+- Mirror-relative path;
+- size;
+- SHA-256;
+- primary source URL;
+- additional source aliases;
+- source classification;
+- recovery provenance.
+
+The exact record structure is generated and normalized by the Creator.
+
+---
+
+# 32. Discovered Inventory Count Semantics
+
+Current Discovered Inventory tracks:
+
+```text
+logical_entries
+unique_physical_files
+```
+
+For current normalized records:
+
+```text
+one discovered physical path
+=
+one discovered inventory entry
+```
+
+Additional source URLs are provenance/route aliases for that physical record.
+
+They do not inflate the current logical inventory count.
+
+---
+
+# 33. Accepted Discovered Inventory Types
+
+The Creator applies a controlled extension/resource policy to Discovered Inventory.
+
+The accepted extension list is persisted and validated as part of the discovered-inventory schema.
+
+This prevents arbitrary support/static content from silently being classified as model/package inventory.
+
+---
+
+# 34. Discovered Inventory Promotion
+
+If a later Creator build incorporates a previously discovered physical path into the frozen/base inventory:
+
+```text
+Discovered Inventory
+        ↓
+now owned by frozen inventory
+        ↓
+remove duplicate side record
+```
+
+The frozen/base inventory becomes the stronger owner.
+
+This prevents the same physical path from remaining duplicated across frozen and discovered inventory roles.
+
+---
+
+# 35. Discovered Assets
+
+Current filename:
+
+```text
+Topaz_Offline_Download_Creator_Discovered_Assets.v2.json
+```
+
+Schema:
+
+```text
+topaz-offline-discovered-assets-v2
+```
+
+Schema version:
+
+```text
+2
+```
+
+This manifest stores recovered support/static assets rather than model/package inventory.
+
+---
+
+# 36. What Belongs in Discovered Assets
+
+Typical Discovered Assets state can describe:
+
+- recovered support text;
+- static resources;
+- XML/JSON/support files;
+- other approved runtime-discovered server assets.
+
+This role remains separate from Discovered Inventory so model/package accounting is not mixed with support/static serving state.
+
+---
+
+# 37. Discovered Assets Count Semantics
+
+Discovered Assets uses:
+
+```text
+asset_count
+```
+
+rather than the model/package inventory count fields.
+
+The stored count must match the number of normalized asset records.
+
+---
+
+# 38. Discovered Manifest Payload Checksums
+
+Both discovered manifests store:
+
+```text
+records_payload_sha256
+```
+
+over a canonical representation of their `files` records.
+
+On load:
+
+```text
+read records
       ↓
-authenticate expected state
+canonicalize
       ↓
-parse trusted bytes
+calculate SHA-256
       ↓
-use records
+compare with records_payload_sha256
+```
+
+A mismatch rejects the manifest.
+
+---
+
+# 39. Discovery Partition Rule
+
+One physical path must not simultaneously belong to:
+
+```text
+Discovered Inventory
+```
+
+and:
+
+```text
+Discovered Assets
+```
+
+The Creator checks for cross-manifest path overlap.
+
+If an overlap exists:
+
+```text
+FAIL
+```
+
+rather than guessing which side owns the file.
+
+---
+
+# 40. Discovery Provenance Rule
+
+Current trusted discovered state requires an authenticated acceptable source relationship.
+
+Legacy discovery state whose trust was established only through an unauthenticated HTTP acquisition is not allowed to become normal trusted runtime state.
+
+A record that also has an independently established acceptable HTTPS source can retain an HTTP alias relationship where policy permits.
+
+The acquisition authority remains distinct from the alias.
+
+---
+
+# 41. Dynamic State Can Be Absent
+
+If a discovered side has no records, its manifest does not need to exist merely to contain an empty array.
+
+Conceptually:
+
+```text
+no discovered records
+      ↓
+no discovered side manifest required
+```
+
+The Creator and generated tools treat absence of optional empty dynamic state differently from corruption of a manifest that should contain records.
+
+---
+
+# 42. Discovered State Survives Reruns
+
+Valid discovered state is persistent.
+
+A normal Creator rerun should not erase it merely because it was not part of the original embedded snapshots.
+
+The expected lifecycle is:
+
+```text
+runtime discovery
+      ↓
+validated recovery
+      ↓
+discovered manifest
+      ↓
+future Creator rerun
+      ↓
+validate / migrate / reconcile
+      ↓
+preserve if still valid
+```
+
+---
+
+# 43. Discovered Assets and Server Assets Must Agree
+
+A support asset represented in Discovered Assets can also require a corresponding Server Assets relationship.
+
+Conceptually:
+
+```text
+Discovered Assets
+        ↓
+validated support identity/provenance
+        ↓
+Server Assets
+        ↓
+serving relationship
+```
+
+The Verifier checks these relationships.
+
+A record surviving on only one required side is incomplete state.
+
+---
+
+# 44. Recovery Is Not a Multi-File Transaction
+
+A recovery can update:
+
+```text
+physical file
+Discovered Inventory / Assets
+Server Assets
+Manifest Index or generated state
+Error.txt/report state
+```
+
+These are separate filesystem operations.
+
+Therefore:
+
+```text
+one write succeeded
+      ≠
+whole recovery committed
+```
+
+The Creator uses reconciliation on future runs to repair partial state.
+
+---
+
+# 45. Per-File Atomic Staging
+
+Manifest writers use staged temporary files and replacement for important generated JSON state.
+
+Conceptually:
+
+```text
+create stage
+      ↓
+write complete JSON
+      ↓
+flush
+      ↓
+replace destination
+```
+
+This protects one manifest replacement from being published as a partially written JSON file.
+
+It is not a transaction across several different manifest files.
+
+---
+
+# 46. Installation Selection
+
+Current filename:
+
+```text
+Topaz_Offline_Download_Creator_Install_Selection.json
+```
+
+Schema:
+
+```text
+topaz-offline-install-selection-v1
+```
+
+Schema version:
+
+```text
+1
+```
+
+This file is stored beside manifest state but has a different role.
+
+It does **not** redefine the frozen inventory.
+
+---
+
+# 47. What Installation Selection Does
+
+The selection profile determines which optional frozen application/version groups are active.
+
+Conceptually:
+
+```text
+complete frozen inventory
+        ↓
+validated install selection
+        ↓
+active snapshot subset
+        ↓
+Downloader / Verifier
+```
+
+The complete frozen inventory is still authenticated first.
+
+---
+
+# 48. Mandatory Selection State
+
+Current selection requires:
+
+```text
+Raw Models = enabled
+```
+
+and mandatory dynamic project state remains enabled for:
+
+```text
+Error.txt recovery
+Discovered Inventory
+Discovered Assets
+```
+
+These cannot be disabled as ordinary optional application groups.
+
+---
+
+# 49. Selection Does Not Delete Inventory
+
+If an application/version is not selected:
+
+```text
+not active requirement
+```
+
+does not mean:
+
+```text
+remove its frozen manifest
+```
+
+or:
+
+```text
+delete its already-preserved physical files
+```
+
+The selection controls active requirements, not historical/reference inventory ownership.
+
+---
+
+# 50. Missing Selection Compatibility
+
+Generated consumers retain a compatibility fallback for installations that predate the selection file.
+
+If the selection file does not exist:
+
+```text
+historical full-install profile
+```
+
+can be used.
+
+If the file exists but is malformed or unsafe, it is rejected rather than silently replaced with guessed values.
+
+---
+
+# 51. SHA-256 Repair State
+
+Current filename:
+
+```text
+Topaz_Offline_Download_Creator_SHA256_Repair.json
+```
+
+This is operational repair state, not a normal inventory manifest.
+
+It tells the Downloader which actionable primary inventory failures were reported by the Verifier.
+
+The repair file is tied to the current build/inventory identity.
+
+---
+
+# 52. Repair State Is Not Inventory Authority
+
+A repair request does not become a new source of expected SHA-256 values.
+
+Conceptually:
+
+```text
+trusted inventory
+      ↓
+Verifier detects mismatch
+      ↓
+repair request references trusted expectation
 ```
 
 not:
 
 ```text
-parse first
-      ↓
-hope it was the correct file
+repair file invents new expected integrity
 ```
 
-This is especially important for integrity-sensitive metadata.
-
----
-
-# 8. TOCTOU and Manifest Loading
-
-A manifest integrity check is only meaningful if the project later parses the **same bytes** it authenticated.
-
-Unsafe pattern:
-
-```text
-hash file A
-      ↓
-file replaced
-      ↓
-parse file B
-```
-
-This is a classic time-of-check/time-of-use problem.
-
-The intended property is:
-
-```text
-bytes authenticated
-        =
-bytes parsed
-```
-
-The Verifier therefore treats manifest loading itself as an integrity-sensitive operation.
-
----
-
-# 9. Server Assets
-
-The **Server Assets** manifest represents assets that are part of the local server's usable known state.
-
-This is the manifest role most directly tied to the Repeater.
-
-A Server Asset record can describe:
-
-- request hostname;
-- request URL;
-- URL path;
-- local repository path;
-- expected file size;
-- SHA-256;
-- aliases;
-- source information;
-- application association;
-- physical-file identity;
-- serving metadata.
-
----
-
-# 10. What Server Assets Means
-
-A record in Server Assets generally means:
-
-```text
-the local server understands this asset
-```
-
-and, when the physical file is available and valid:
-
-```text
-the Repeater can map the corresponding request
-to the local repository
-```
-
-That does not mean the Repeater itself created the trust state.
-
-The Creator owns generation/reconciliation of Server Assets.
-
----
-
-# 11. Discovered Assets
-
-The **Discovered Assets** manifest preserves valid state learned through application runtime behavior and the recovery workflow.
-
-It exists because the original embedded inventory cannot necessarily predict every asset every application version will ever request.
-
-Conceptually:
-
-```text
-Application requests unknown approved asset
-        ↓
-Repeater records discovery/error state
-        ↓
-Creator recovery
-        ↓
-Recovered asset measured and recorded
-        ↓
-Discovered Assets updated
-```
-
----
-
-# 12. Discovery Is Not Automatic Trust
-
-A request being observed is only evidence that:
-
-```text
-the application asked for something
-```
-
-It does not prove:
-
-- the URL is safe;
-- the file exists;
-- the bytes are correct;
-- the source is trustworthy;
-- the asset belongs in Server Assets;
-- the recovery is complete.
-
-Therefore:
-
-```text
-Observed
-   ≠
-Trusted
-```
-
-The recovery workflow bridges that gap.
-
----
-
-# 13. Why Server Assets and Discovered Assets Are Separate
-
-The two roles preserve an important distinction.
-
-Server Assets answers:
-
-```text
-What does the server currently know how to serve?
-```
-
-Discovered Assets answers:
-
-```text
-What trusted/recovered state was learned dynamically?
-```
-
-Keeping them separate allows the project to preserve runtime discoveries without making every observation automatically authoritative.
-
----
-
-# 14. The Two-Manifest Relationship
-
-For a recovered asset that has become part of the serving state, the project may require:
-
-```text
-Discovered Assets
-        ↕
-Server Assets
-        ↕
-Physical file
-```
-
-to agree.
-
-This relationship is verified explicitly.
-
-A one-sided state can represent incomplete recovery.
-
----
-
-# 15. Incomplete Recovery Example
-
-Suppose recovery writes:
-
-```text
-Discovered Assets:
-    asset present
-```
-
-but fails before writing:
-
-```text
-Server Assets:
-    asset present
-```
-
-Then the state is inconsistent.
-
-Even if the physical file exists:
-
-```text
-file recovered
-        ≠
-recovery fully committed
-```
-
-The Verifier should report the inconsistency.
-
----
-
-# 16. Reverse Inconsistency
-
-The reverse can also be problematic:
-
-```text
-Server Assets:
-    recovered asset present
-
-Discovered Assets:
-    expected recovery provenance missing
-```
-
-Whether this is valid depends on the record's origin and schema role.
-
-The key rule is:
-
-> Related state must match the invariants defined by the current release.
-
-The manifests are not independent piles of JSON.
-
----
-
-# 17. Reconciliation
-
-Reconciliation ensures related manifest roles agree after:
-
-- recovery;
-- migration;
-- Creator regeneration;
-- partial prior writes;
-- import of previous state.
-
-Conceptually:
-
-```text
-Previous Server Assets
-        +
-Previous Discovered Assets
-        +
-Current embedded inventory
-        +
-Recovered runtime state
-        ↓
-Reconciliation
-        ↓
-Current consistent manifest set
-```
-
----
-
-# 18. Creator Regeneration
-
-A Creator rerun should preserve valid discovered/recovered state while writing the current generated package.
-
-The intended goal is:
-
-```text
-new Creator release
-      +
-valid previous discoveries
-      =
-current complete state
-```
-
-rather than:
-
-```text
-new Creator release
-      ↓
-erase runtime discoveries
-```
-
-This makes the repository progressively more complete over time.
-
----
-
-# 19. Migration
-
-Migration is the process of carrying valid state from an older generated format or release into the current one.
-
-Migration can be needed when:
-
-- schema fields change;
-- manifest versions change;
-- recovery metadata expands;
-- provenance fields are added;
-- server/discovery relationships become stricter.
-
-The Creator should migrate only state that remains valid under the current rules.
-
----
-
-# 20. Logical Inventory Entries
-
-The project counts **logical inventory entries** separately from **unique physical files**.
-
-A logical entry represents a distinct inventory/request identity.
-
-Example:
-
-```text
-models.topazlabs.com/path/a/model.tz
-```
-
-and:
-
-```text
-image-models.topazlabs.com/path/b/model.tz
-```
-
-can be separate logical records even if they ultimately map to identical bytes.
-
----
-
-# 21. Unique Physical Files
-
-A physical-file count describes the actual unique stored file objects represented by the repository.
-
-Example:
-
-```text
-Logical entry A ─┐
-                 ├──► Physical file X
-Logical entry B ─┘
-```
-
-Therefore:
-
-```text
-logical inventory count
-      ≠
-unique physical file count
-```
-
-This is expected behavior.
-
----
-
-# 22. Why Logical and Physical Counts Matter
-
-These counts answer different questions.
-
-## Logical inventory count
-
-```text
-How many request/inventory identities are represented?
-```
-
-## Unique physical file count
-
-```text
-How many actual unique files must be stored?
-```
-
-Both are useful.
-
-A repository can have hundreds of logical aliases without storing hundreds of duplicate copies.
-
----
-
-# 23. Build 262 Inventory Scale
-
-The current project lineage operates with a large inventory containing hundreds of logical entries and hundreds of unique physical files.
-
-The exact counts can change as:
-
-- new assets are discovered;
-- aliases are added;
-- inventory is updated;
-- recovered resources are incorporated.
-
-For this reason, counts are **release-specific metadata**, not permanent architectural constants.
-
----
-
-# 24. Asset Identity
-
-A filename alone is not sufficient to identify an asset.
-
-Useful identity can include:
-
-```text
-protocol
-hostname
-URL
-URL path
-application family
-local path
-expected size
-SHA-256
-manifest record
-```
-
-This prevents the system from assuming two unrelated files are equivalent merely because both are named:
-
-```text
-model.tz
-```
-
----
-
-# 25. Canonical Identity vs. Alias Identity
-
-Some resources can have:
-
-```text
-canonical source identity
-```
-
-and one or more:
-
-```text
-application-facing aliases
-```
-
-Example:
-
-```text
-HTTPS canonical source
-        ↕
-legacy HTTP alias
-```
-
-Both logical identities can map to the same validated physical file.
-
-The manifest records preserve that relationship explicitly.
-
----
-
-# 26. Alias Relationships
-
-Aliases should be defined by project metadata.
-
-Safe:
-
-```text
-manifest explicitly says A and B map to same physical asset
-```
-
-Unsafe:
-
-```text
-A and B have same filename
-therefore assume they are identical
-```
-
-The Downloader, Verifier, and Repeater should all use the explicit relationship.
-
----
-
-# 27. URL Identity
-
-The project preserves URLs because application behavior depends on them.
-
-Useful URL metadata can include:
-
-- full source URL;
-- request path;
-- hostname;
-- protocol;
-- redirect target;
-- alias relationship.
-
-URL identity matters even when the final bytes are shared.
-
----
-
-# 28. Local Path Identity
-
-The manifest also defines where a resource lives locally.
-
-The same mapping must be understood by:
-
-```text
-Downloader
-Verifier
-Repeater
-```
-
-Conceptually:
-
-```text
-remote logical identity
-        ↓
-manifest mapping
-        ↓
-local repository path
-```
-
-If these components disagree about the path, the repository becomes inconsistent.
-
----
-
-# 29. Expected File Size
-
-Where known, the manifest can store an authoritative expected byte count.
-
-This supports:
-
-- fast existing-file checks;
-- early rejection of incomplete downloads;
-- Verifier size checks;
-- repair decisions.
-
-Example:
-
-```text
-expected_size = 123456789
-```
-
-A mismatch means the physical file cannot be the expected byte-for-byte asset.
-
----
-
-# 30. Expected SHA-256
-
-Where authoritative SHA-256 is available, the manifest can store:
-
-```text
-expected_sha256
-```
-
-This becomes the strongest ordinary byte-identity check used by the project.
-
-Conceptually:
-
-```text
-expected SHA-256
-        ↓
-calculate current SHA-256
-        ↓
-compare
-```
-
-A mismatch means the file is not the expected authoritative content.
-
----
-
-# 31. Authoritative vs. Measured Hashes
-
-The manifest model distinguishes between:
-
-```text
-authoritative expected SHA-256
-```
-
-and:
-
-```text
-SHA-256 measured from a recovered file
-```
-
-The first is known before retrieval and can authenticate the expected bytes.
-
-The second records the exact recovered bytes and supports future consistency checks.
-
-Both are valuable, but they represent different trust histories.
-
----
-
-# 32. Provenance
-
-Provenance records where an asset came from and how it entered the repository.
-
-Useful fields can include:
-
-- original observed URL;
-- recovery source URL;
-- HTTP alias;
-- HTTPS twin;
-- discovered source;
-- measured size;
-- measured SHA-256;
-- recovery status.
-
-For discovered assets, provenance is particularly important because there may be no original authoritative hash.
-
----
-
-# 33. Recovery Source Identity
-
-An application can request:
-
-```text
-http://legacy-host/path/file
-```
-
-while recovery uses:
-
-```text
-https://secure-host/path/file
-```
-
-The manifest should preserve both concepts where relevant:
-
-```text
-application-facing identity
-```
-
-and:
-
-```text
-actual recovery source
-```
-
-This avoids misrepresenting how the bytes were obtained.
-
----
-
-# 34. HTTP-to-HTTPS Twin Mapping
-
-The manifest architecture can preserve a relationship such as:
-
-```text
-HTTP alias
-      ↕
-HTTPS canonical/twin source
-```
-
-This allows:
-
-- secure retrieval;
-- correct provenance;
-- compatibility with legacy request behavior;
-- local serving through the expected alias.
-
----
-
-# 35. Redirect Relationships
-
-A known asset can also involve redirect behavior.
-
-Useful metadata can preserve:
-
-```text
-requested URL
-      ↓
-approved redirect
-      ↓
-final source URL
-```
-
-The project should not erase that relationship if it matters to trust or compatibility.
-
----
-
-# 36. Inventory Source Categories
-
-Assets can originate from different inventory classes.
-
-Examples:
-
-```text
-embedded known inventory
-recovered discovered asset
-supplemental resource
-local embedded support asset
-```
-
-These classes can use different trust rules.
-
-The manifest should preserve enough metadata to distinguish them.
-
----
-
-# 37. Embedded Assets
-
-Some resources are project-owned local embedded assets rather than mirrored upstream models.
-
-Examples include:
-
-```text
-/v1/downloader-test.txt
-/v1/brisque.xml
-```
-
-These are useful for:
-
-- self-test;
-- route validation;
-- Downloader behavior;
-- Repeater testing.
-
-They still participate in the generated package state.
-
----
-
-# 38. Supplemental Assets
-
-The project can include supplemental archives or support files required by specific application families.
-
-These can be represented in the inventory even when they are not directly discovered from ordinary runtime requests.
-
-Where authoritative integrity exists, it should be recorded.
-
----
-
-# 39. ZIP Assets
-
-ZIP archives can have several forms of validation metadata.
-
-Preferred hierarchy:
-
-```text
-authoritative SHA-256
-      ↓
-primary byte-identity authority
-```
-
-If no authoritative hash exists:
-
-```text
-ZIP structure / CRC / expected content
-      ↓
-supplemental validation
-```
-
-The manifest can record the strongest available integrity evidence.
-
----
-
-# 40. Why ZIP Validation Is Not Always Needed
-
-If a ZIP has an authoritative SHA-256 and it matches:
-
-```text
-the entire archive bytes match the expected file
-```
-
-Reopening and rescanning every ZIP is therefore redundant for byte identity.
-
-ZIP-specific validation becomes more useful when no authoritative hash exists.
-
----
-
-# 41. Missing Authoritative Hash
-
-Not every historical or discovered asset necessarily has a preexisting authoritative hash.
-
-In that case, the manifest can preserve:
-
-- measured size;
-- measured SHA-256;
-- source provenance;
-- archive validation;
-- recovery history.
-
-A measured hash created only after recovery is not an authoritative preexisting hash.
-
----
-
-# 42. Physical File State
-
-A manifest record does not guarantee that the physical file currently exists.
-
-The system separates:
-
-```text
-expected logical state
-```
-
-from:
-
-```text
-current physical state
-```
-
-The Downloader and Verifier are responsible for checking the physical repository.
-
----
-
-# 43. Manifest Record Without Physical File
-
-Possible state:
-
-```text
-Server Assets record exists
-        ↓
-physical file missing
-```
-
-The Repeater cannot successfully serve the asset.
-
-The correct response is typically:
-
-```text
-run Downloader
-      ↓
-run Verifier
-```
-
----
-
-# 44. Physical File Without Manifest Record
-
-Possible state:
-
-```text
-file exists on disk
-        ↓
-no current manifest record
-```
-
-That file should not automatically become a trusted server asset.
-
-It may be:
-
-- stale;
-- manually copied;
-- orphaned;
-- from an older release;
-- an incomplete recovery artifact.
-
-The project should not silently promote it.
-
----
-
-# 45. Orphan Files
-
-An orphan file is physical content that is not currently represented by the expected inventory relationship.
-
-Orphans are not necessarily malicious or wrong, but they should be investigated.
-
-Possible explanations:
-
-- old release artifact;
-- retired model;
-- manual copy;
-- failed migration;
-- incomplete recovery;
-- temporary file.
-
----
-
-# 46. Unknown Files
-
-Unknown files should be reported separately from trusted inventory.
-
-The project can maintain unknown-file or collision reporting so unexpected physical content is visible without automatically deleting it.
-
-This preserves evidence during troubleshooting.
-
----
-
-# 47. Manifest Versioning
-
-The manifest schema can evolve.
-
-A schema-version marker allows the project to determine which loading and validation rules apply.
-
-Schema versioning allows the Creator to migrate old state deliberately rather than guessing.
-
----
-
-# 48. Why Schema Versioning Matters
-
-Without schema versioning:
-
-```text
-old field meaning
-```
-
-and:
-
-```text
-new field meaning
-```
-
-could be confused.
-
-A version marker gives the Creator and Verifier an explicit basis for compatibility.
-
----
-
-# 49. Backward Migration
-
-When an older manifest is recognized, the Creator can:
-
-```text
-load previous state
-      ↓
-validate compatible fields
-      ↓
-migrate to current schema
-      ↓
-write current manifest
-```
-
-Migration should not simply copy every old field blindly.
-
----
-
-# 50. Forward Incompatibility
-
-An older tool may not understand a newer manifest schema.
-
-For this reason:
-
-> Keep the Creator, Downloader, Verifier, Repeater, and manifests from the same release set.
-
-Mixing builds can create misleading results.
-
----
-
-# 51. Manifest Generation Order
-
-The exact internal implementation can evolve, but related state should be written in an order that preserves recoverability.
-
-If a multi-manifest operation fails partway through, the project must be able to detect and repair the inconsistent state later.
-
----
-
-# 52. Partial Manifest Commit
-
-A partial commit occurs when one related manifest write succeeds and another fails.
-
-Example:
-
-```text
-write Discovered Assets
-      ↓
-success
-
-write Server Assets
-      ↓
-failure
-```
-
-The next run must not assume the operation was fully completed.
-
----
-
-# 53. Why Partial Commit Detection Matters
-
-If retry logic sees the already-written Discovered record and immediately concludes:
-
-```text
-recovery already succeeded
-```
-
-it can incorrectly mark the error fixed while Server Assets remains incomplete.
-
-The project therefore needs explicit consistency checks and reconciliation.
-
----
-
-# 54. Trusted Discovered Records
-
-A discovered record can be considered trusted only when it satisfies the current project's required evidence.
-
-That can include:
-
-- matching file bytes;
-- matching source/provenance;
-- expected local path;
-- current schema;
-- consistent manifest relationships.
-
-A trusted discovered record is not simply:
-
-```text
-a JSON object that already exists
-```
-
----
-
-# 55. Recovery Idempotence
-
-A good recovery workflow should be safe to rerun.
-
-Conceptually:
-
-```text
-run 1 partially succeeds
-      ↓
-run 2 detects current state
-      ↓
-repairs missing side
-      ↓
-final state consistent
-```
-
-Rerunning should not:
-
-- duplicate records endlessly;
-- erase valid provenance;
-- incorrectly mark incomplete work fixed.
-
----
-
-# 56. Idempotent Manifest Regeneration
-
-The Creator should also be safe to rerun without introducing unnecessary drift.
-
-For unchanged valid state:
-
-```text
-rerun Creator
-      ↓
-same logical manifest state
-```
-
-Generated ordering or formatting may be normalized, but the semantic inventory should remain stable unless the release or repository state changed.
-
----
-
-# 57. Deterministic Generation
-
-Deterministic generated state is useful because it makes release comparisons meaningful.
-
-If two runs use the same:
-
-- Creator source;
-- input inventory;
-- preserved valid state;
-
-then unexpected manifest differences can reveal a real issue.
-
----
-
-# 58. Stable Record Ordering
-
-Stable ordering is valuable for:
-
-- diffing;
-- release review;
-- reproducibility;
-- troubleshooting.
-
-A manifest should not randomly reorder records on every run unless the schema explicitly treats order as irrelevant and the generator normalizes it consistently.
-
----
-
-# 59. Duplicate Records
-
-Duplicate logical records can create ambiguity.
-
-The Creator should avoid writing accidental duplicates that refer to the same logical identity but disagree on:
-
-- path;
-- size;
-- hash;
-- provenance.
-
-A deliberate alias is not the same as an accidental duplicate.
-
----
-
-# 60. Alias vs. Duplicate
-
-Alias:
-
-```text
-two known request identities
-        ↓
-intentionally map to one physical file
-```
-
-Duplicate:
-
-```text
-same logical identity appears twice
-with conflicting metadata
-```
-
-The first can be valid.
-
-The second requires investigation.
-
----
-
-# 61. Conflicting SHA-256 Values
-
-If two trusted records claim different authoritative SHA-256 values for the same exact logical asset:
-
-```text
-hash A
-≠
-hash B
-```
-
-that is an integrity conflict.
-
-The project should not silently choose one.
-
-Possible causes include:
-
-- stale manifest;
-- upstream asset changed;
-- wrong alias relationship;
-- migration defect;
-- manual edit.
-
----
-
-# 62. Conflicting Sizes
-
-Likewise, if the same logical identity has:
-
-```text
-expected size A
-≠
-expected size B
-```
-
-the conflict should be resolved before the asset is treated as trusted.
-
----
-
-# 63. Same Hash Across Different Logical Records
-
-The same SHA-256 can legitimately appear across multiple logical records.
-
-That can indicate:
-
-```text
-different URLs
-      ↓
-same exact physical content
-```
-
-This can support safe deduplication when the project explicitly recognizes the relationship.
-
----
-
-# 64. Deduplication
-
-The repository can avoid redundant physical copies when multiple logical records are known to refer to the same bytes.
-
-Safe deduplication should be based on trusted inventory relationships and integrity, not just:
-
-- filename;
-- file extension;
-- approximate size.
-
----
-
-# 65. Manifest and Repository Portability
-
-A complete repository backup should preserve both:
-
-```text
-physical files
-```
-
-and:
-
-```text
-manifest/inventory state
-```
-
-Copying only model files loses:
-
-- URL mapping;
-- integrity expectations;
-- provenance;
-- discovery state;
-- server-visible identity.
-
-For long-term preservation, keep the metadata with the assets.
-
----
-
-# 66. Backup Integrity
-
-Best backup point:
-
-```text
-Downloader complete
-+
-Verifier PASS
-+
-no unresolved recovery state
-```
-
-A backup taken at that point preserves a known-good relationship between manifests and physical files.
-
----
-
-# 67. Restoring a Backup
-
-After restoring:
-
-```text
-restore physical repository
-      +
-restore matching manifests/tools
-      ↓
-run Verifier
-```
-
-Do not assume the backup is still consistent simply because extraction or file copy succeeded.
-
----
-
-# 68. Mixing Backup Generations
-
-Avoid combining:
-
-```text
-physical files from backup A
-```
-
-with:
-
-```text
-manifests from backup B
-```
-
-unless you intentionally run the current Creator/Downloader/Verifier to reconcile the result.
-
-Mixed-generation state can produce misleading failures.
-
----
-
-# 69. Manual Manifest Editing
-
-For normal use:
-
-> Do not edit the manifests manually.
-
-Manual edits can create inconsistencies between:
-
-- logical identity;
-- hash;
-- size;
-- physical path;
-- aliases;
-- Server Assets;
-- Discovered Assets;
-- Manifest Index.
-
-Use the Creator and recovery workflow.
-
----
-
-# 70. Developer-Level Manifest Editing
-
-During controlled development, direct edits can be useful for testing.
-
-If doing so:
-
-- work on copies;
-- preserve original files;
-- expect Manifest Index validation to detect modifications;
-- regenerate afterward;
-- run targeted tests;
-- run the full Verifier before trusting the repository again.
-
----
-
-# 71. Manifest Integrity and JSON Formatting
-
-Changing only whitespace or key order can still alter the file's SHA-256.
-
-Therefore, even a semantically equivalent manual JSON formatting change can invalidate a manifest integrity check.
-
-This is expected.
-
-Generated manifests should be treated as generated artifacts.
-
----
-
-# 72. Newline / Encoding Stability
-
-Manifest generation should use stable text encoding and newline behavior.
-
-This matters because byte-level integrity checks depend on exact bytes.
-
-The current Creator is responsible for producing the expected format consistently.
-
----
-
-# 73. Manifest Reports vs. Manifests
-
-A report file is not necessarily a trusted manifest.
-
-Reports can summarize:
-
-- found files;
-- fixed files;
-- missing files;
-- repair candidates;
-- recovered assets.
-
-Do not substitute a report for the actual manifest state.
-
----
-
-# 74. SHA-256 Repair Reporting
-
-The project can generate SHA-256 repair-oriented report data.
-
-Such a report can identify assets requiring repair but does not replace:
-
-```text
-Server Assets
-Discovered Assets
-Manifest Index
-```
-
-It is a workflow artifact.
-
 ---
 
-# 75. Error.txt Is Not a Manifest
+# 53. Error.txt Is Not a Manifest
 
-Likewise:
+The runtime bridge:
 
 ```text
 Topaz_Offline_Download_Creator_Error.txt
 ```
 
-is a discovery/recovery trigger, not an authoritative manifest.
+records approved unresolved runtime requests.
 
-It can tell the Creator:
+It is operational evidence.
 
-```text
-this request needs processing
-```
+It is not:
 
-but not:
+- frozen inventory;
+- Server Assets;
+- Discovered Inventory;
+- Discovered Assets;
+- Manifest Index.
 
-```text
-this asset is already trusted
-```
-
----
-
-# 76. Manifest and Error.txt Workflow
-
-The relationship is:
-
-```text
-Repeater
-      ↓
-Error.txt
-      ↓
-Creator recovery
-      ↓
-Discovered Assets
-      ↓
-Server Assets
-      ↓
-Verifier
-```
-
-Error.txt begins the process.
-
-The manifests represent the reconciled structured state.
+The Creator decides whether an Error.txt observation can be converted into validated persistent state.
 
 ---
 
-# 77. Manifest and Downloader Workflow
+# 54. Destination Collision Report Is Not a Manifest
 
-The Downloader consumes the current inventory to determine:
+The generated destination-collision report is an audit/report artifact.
 
-- what files should exist;
-- where they should be stored;
-- what sizes are expected;
-- what SHA-256 values are expected;
-- which sources are eligible.
+It helps identify logical routes that converge on a physical destination.
 
-Conceptually:
+It does not itself authorize:
 
-```text
-manifest record
-      ↓
-Downloader action
-      ↓
-physical file
-```
+- deduplication;
+- serving;
+- expected SHA-256;
+- recovery.
+
+The authoritative relationship remains in the generated inventory/manifests.
 
 ---
 
-# 78. Manifest and Verifier Workflow
+# 55. Manifest Index vs. Dynamic State
 
-The Verifier uses the same current state to independently check:
+A useful distinction is:
 
 ```text
-expected record
-      ↕
-physical file
+Manifest Index
+      ↓
+pins frozen snapshots
+```
+
+while:
+
+```text
+dynamic manifests
+      ↓
+change through validated recovery/reconciliation
+```
+
+The dynamic files are intentionally excluded from the frozen snapshot pin set.
+
+Otherwise a legitimate recovery update would invalidate the generated Verifier merely because discovered state changed.
+
+---
+
+# 56. Current Live Inventory Accounting
+
+The Creator calculates current live totals as:
+
+```text
+frozen logical inventory
++
+Discovered Inventory entries
 ```
 
 and:
 
 ```text
-Server Assets
-      ↕
-Discovered Assets
+frozen unique physical files
++
+Discovered Inventory physical files
 ```
 
-This prevents the Downloader from being the sole authority on whether a build succeeded.
+Discovered Assets are reported separately because they are support/server assets rather than model/package inventory.
 
 ---
 
-# 79. Manifest and Repeater Workflow
+# 57. Server Asset Counts Are Separate
 
-The Repeater uses Server Assets to answer:
+Server Assets maintains its own:
 
 ```text
-which local file corresponds to this request?
+asset_count
 ```
+
+because it describes server-visible support resources, not the selected/frozen model inventory count.
+
+This is why these values should not be added together casually:
+
+```text
+Logical Inventory Entries
+Server Asset Files
+Discovered Asset Files
+```
+
+They describe different roles.
+
+---
+
+# 58. Authoritative Size and SHA-256
+
+Frozen records require valid expected:
+
+```text
+size_bytes
+SHA-256
+```
+
+under the current V2 snapshot model.
+
+For discovered state, the project records validated/measured size and SHA-256 as part of the recovered identity.
+
+The wording matters:
+
+```text
+preexisting authoritative SHA-256
+```
+
+and:
+
+```text
+SHA-256 measured from recovered bytes
+```
+
+are both useful, but they are not historically the same source of evidence.
+
+---
+
+# 59. Source URLs Are Provenance and Route State
+
+A recovered record can contain:
+
+```text
+source_url
+```
+
+and, where needed:
+
+```text
+source_urls
+```
+
+Multiple source URLs can describe acceptable aliases/provenance for one physical recovered object.
+
+They do not automatically create several physical inventory entries.
+
+---
+
+# 60. Manifest Migration
+
+New Creator releases can change:
+
+- schema handling;
+- validation requirements;
+- frozen inventory;
+- route ownership;
+- recovery fields;
+- selection behavior.
+
+Migration should preserve valid learned state while applying current rules.
 
 Conceptually:
 
 ```text
-host + path
+old valid state
+      +
+current Creator rules
       ↓
-Server Assets lookup
+validate
       ↓
-local file
+normalize
       ↓
-serve
-```
-
----
-
-# 80. Manifest and Certificate Separation
-
-The manifests describe repository/resource state.
-
-Certificates describe local TLS identity and trust.
-
-They are separate layers.
-
-A manifest cannot fix a TLS problem, and a valid certificate cannot fix a missing asset.
-
----
-
-# 81. Inventory Counts and Reporting
-
-A release can report several distinct counts:
-
-```text
-Logical Inventory Entries
-Unique Physical Files
-Found
-Missing
-Fixed
-```
-
-These should not be collapsed into one number.
-
-Each represents a different dimension of repository state.
-
----
-
-# 82. Found Count
-
-A `Found` count usually describes assets or records located during inventory/recovery processing.
-
-It does not necessarily mean:
-
-```text
-all found items required repair
-```
-
-or:
-
-```text
-all found items are unique physical files
-```
-
-Read the report context.
-
----
-
-# 83. Fixed Count
-
-A `Fixed` count describes items whose previously unresolved state was successfully corrected.
-
-A correct fixed result should reflect completed remediation, not merely an attempted operation.
-
----
-
-# 84. Missing Count
-
-A missing count identifies expected state that cannot currently be satisfied by the physical repository.
-
-It can be caused by:
-
-- file never downloaded;
-- file deleted;
-- recovery incomplete;
-- upstream unavailable;
-- path mismatch.
-
----
-
-# 85. Inventory Evolution
-
-The repository can grow over time.
-
-Possible causes:
-
-- new Topaz versions;
-- new model families;
-- newly discovered runtime requests;
-- additional aliases;
-- supplemental assets;
-- legacy preservation work.
-
-The manifest system is designed to allow controlled expansion.
-
----
-
-# 86. Inventory Reduction
-
-The project should be conservative about removing previously known assets.
-
-Reasons to preserve historical records can include:
-
-- legacy application support;
-- long-term offline preservation;
-- old model availability;
-- aliases still used by older versions.
-
-Removing an entry should be a deliberate compatibility decision.
-
----
-
-# 87. Current vs. Historical Assets
-
-It can be useful to distinguish:
-
-```text
-currently requested by modern applications
-```
-
-from:
-
-```text
-preserved for historical/legacy compatibility
-```
-
-Both can remain valid repository inventory.
-
----
-
-# 88. Host Families
-
-Known host families include:
-
-```text
-models.topazlabs.com
-image-models.topazlabs.com
-models-r2.topazlabs.com
-video-models.topazlabs.com
-veai-models.topazlabs.com
-et.topazlabs.com
-api.topaz-labs.net
-```
-
-Manifest records can preserve which host family owns or aliases a given request.
-
----
-
-# 89. Application Associations
-
-A record can also be associated with one or more application families, such as:
-
-```text
-Gigapixel
-Photo AI
-Video
-Sharpen AI
-legacy VEAI
-```
-
-This can help compatibility analysis without forcing separate physical copies of shared files.
-
----
-
-# 90. Shared Assets
-
-A shared asset can legitimately serve multiple application families.
-
-Example:
-
-```text
-Photo AI logical record ─┐
-                         ├──► shared physical model
-Gigapixel logical record ─┘
-```
-
-The manifest can preserve both logical identities while storing one physical file.
-
----
-
-# 91. Manifest Validation Checklist
-
-A healthy generated manifest set should satisfy:
-
-- [ ] Manifest Index is present.
-- [ ] Expected manifest versions are recognized.
-- [ ] Manifest integrity checks pass.
-- [ ] Server Assets parses correctly.
-- [ ] Discovered Assets parses correctly.
-- [ ] Required fields are present.
-- [ ] Logical identities are unique where required.
-- [ ] Explicit aliases are consistent.
-- [ ] Expected sizes do not conflict.
-- [ ] Expected SHA-256 values do not conflict.
-- [ ] Cross-manifest relationships are consistent.
-- [ ] Local paths resolve correctly.
-- [ ] No unresolved partial recovery state is being treated as complete.
-
----
-
-# 92. Repository Consistency Checklist
-
-For each expected asset:
-
-- [ ] Logical identity is known.
-- [ ] Local path is defined.
-- [ ] Physical file exists where required.
-- [ ] Expected size matches where available.
-- [ ] Authoritative SHA-256 matches where available.
-- [ ] Alias relationship is explicit if shared.
-- [ ] Recovery provenance exists for discovered assets.
-- [ ] Server/discovery state agrees where required.
-
----
-
-# 93. Recovery Consistency Checklist
-
-For a recovered asset:
-
-- [ ] Original request is preserved.
-- [ ] Approved recovery source is known.
-- [ ] HTTP/HTTPS alias relationship is recorded if applicable.
-- [ ] File size is recorded.
-- [ ] SHA-256 is recorded.
-- [ ] Discovered Assets contains the record.
-- [ ] Server Assets contains the reconciled serving record.
-- [ ] Manifest Index reflects current generated state.
-- [ ] Verifier passes.
-- [ ] Error.txt state is cleared/marked fixed only after complete success.
-
----
-
-# 94. Upgrade Consistency Checklist
-
-After a Creator upgrade:
-
-- [ ] Current schema version is generated.
-- [ ] Previous valid discoveries are preserved.
-- [ ] Server Assets migrated correctly.
-- [ ] Discovered Assets migrated correctly.
-- [ ] Aliases remain intact.
-- [ ] Provenance remains intact.
-- [ ] Manifest Index reflects the new generated state.
-- [ ] Downloader completes.
-- [ ] Verifier passes.
-- [ ] Repeater serves known assets correctly.
-
----
-
-# 95. Troubleshooting: Manifest Rejected
-
-Possible causes:
-
-- stale file;
-- manual edit;
-- partial Creator generation;
-- wrong release;
-- corrupted file;
-- unexpected replacement;
-- incompatible backup.
-
-Preferred response:
-
-```text
-preserve evidence
+prune stale ownership
       ↓
-regenerate with matching Creator
+reconcile
       ↓
+current state
+```
+
+---
+
+# 61. Promotion Into Frozen Inventory
+
+A future Creator can incorporate a previously discovered resource into the frozen/base inventory.
+
+When this happens:
+
+```text
+dynamic side ownership
+      ↓
+frozen ownership established
+      ↓
+stale duplicate dynamic ownership removed
+```
+
+This prevents two competing authorities for one physical path.
+
+---
+
+# 62. Invalid Previous Server Assets
+
+When prior Server Assets state fails its schema/count/payload validation, it is not trusted merely because it came from an earlier Creator run.
+
+Invalid prior dynamic provenance is ignored/rejected and current state is rebuilt from stronger valid sources.
+
+This prevents corrupted historical state from becoming current serving authority.
+
+---
+
+# 63. Reconciliation of Interrupted Support Recovery
+
+Authenticated Discovered Assets are re-imported into Server Assets during rebuild where appropriate.
+
+This is important when an earlier recovery was interrupted after:
+
+```text
+Discovered Assets write
+```
+
+but before:
+
+```text
+Server Assets write
+```
+
+The later Creator run can restore the missing serving relationship instead of treating the one-sided state as permanently fixed.
+
+---
+
+# 64. Verifier Manifest Responsibilities
+
+The Verifier:
+
+1. authenticates the pinned Manifest Index;
+2. authenticates the complete frozen snapshot set;
+3. validates aggregate frozen counts/checksums;
+4. loads the active install selection;
+5. derives selected physical requirements;
+6. validates Discovered Inventory;
+7. validates Discovered Assets;
+8. validates Server Assets;
+9. checks cross-manifest relationships;
+10. validates required physical files.
+
+This is why a Verifier failure can represent metadata inconsistency even when every visible model file appears to exist.
+
+---
+
+# 65. Downloader Manifest Responsibilities
+
+The Downloader consumes generated inventory state to determine:
+
+- what selected physical files are required;
+- where they belong;
+- expected size;
+- expected SHA-256;
+- recovery/discovered requirements;
+- repair targets.
+
+It does not invent expected integrity from the bytes it happens to download.
+
+---
+
+# 66. Repeater Manifest Responsibilities
+
+The Repeater uses generated route and Server Asset state to decide what can be served.
+
+It does not use:
+
+```text
+scan Mirror
+      ↓
+publish everything
+```
+
+as its authorization model.
+
+Manifest/route ownership remains explicit.
+
+---
+
+# 67. Manual Editing
+
+Normal users should avoid manually editing:
+
+- Manifest Index;
+- frozen snapshot manifests;
+- Server Assets;
+- Discovered Inventory;
+- Discovered Assets;
+- Install Selection;
+- SHA-256 Repair state.
+
+A syntactically valid JSON edit can still invalidate:
+
+- payload checksums;
+- aggregate counts;
+- provenance;
+- cross-manifest ownership;
+- frozen pinning;
+- selected inventory behavior.
+
+Use the Creator to regenerate or reconcile state.
+
+---
+
+# 68. Backup Requirements
+
+A preservation backup should include:
+
+- physical Mirror files;
+- frozen snapshot manifests;
+- Manifest Index;
+- Server Assets;
+- Discovered Inventory;
+- Discovered Assets;
+- install-selection state;
+- current Creator;
+- generated Downloader;
+- generated Verifier;
+- generated Repeater;
+- relevant recovery/report state.
+
+Backing up only the physical files loses important identity and provenance information.
+
+---
+
+# 69. Strong Backup Point
+
+Recommended:
+
+```text
+Downloader complete
+        ↓
+Verifier PASS
+        ↓
+server test PASS
+        ↓
+no unresolved recovery state
+        ↓
+backup
+```
+
+At that point the physical repository and its metadata have been checked together.
+
+---
+
+# 70. Restore Workflow
+
+After restoring a preserved repository:
+
+```text
+restore files + manifest state
+        ↓
+run matching/current Creator
+        ↓
+migrate / reconcile
+        ↓
 run Downloader if required
-      ↓
+        ↓
 run Verifier
+        ↓
+server test
 ```
+
+Do not assume a file-copy operation alone proves that all manifest relationships survived intact.
 
 ---
 
-# 96. Troubleshooting: Server Assets Missing Recovered Record
+# 71. Manifest Failure Classes
 
-If Discovered Assets contains a valid record but Server Assets does not:
+## Frozen snapshot failure
 
-- preserve both manifests;
-- preserve Error.txt if related;
-- rerun the current Creator;
-- allow reconciliation to complete;
-- rerun Verifier.
-
-Do not simply copy the record manually unless performing controlled development.
-
----
-
-# 97. Troubleshooting: Discovered Assets Missing
-
-If a recovered asset exists physically and appears in Server Assets but expected discovery provenance is absent:
-
-- confirm whether the asset was originally authoritative or discovered;
-- inspect migration/recovery output;
-- rerun Creator reconciliation;
-- verify current schema expectations.
-
-The correct state depends on the asset's origin.
-
----
-
-# 98. Troubleshooting: Duplicate Records
-
-Investigate whether they are:
+Examples:
 
 ```text
-intentional aliases
+snapshot bytes changed
+index checksum mismatch
+aggregate count mismatch
+cross-snapshot physical conflict
 ```
 
-or:
+Response:
 
 ```text
-accidental duplicate identities
+restore/regenerate matching Creator state
 ```
 
-Compare:
+## Dynamic manifest failure
 
-- hostname;
-- URL;
-- path;
-- SHA-256;
-- size;
-- provenance.
-
-Do not delete one solely because the filenames match.
-
----
-
-# 99. Troubleshooting: Conflicting Hashes
-
-If two records for the same logical identity disagree:
-
-1. preserve both records;
-2. verify the physical file;
-3. identify the authoritative source of the expected hash;
-4. check migration history;
-5. check alias mapping;
-6. regenerate/reconcile only after the cause is understood.
-
-Do not choose whichever hash matches the current file without establishing trust.
-
----
-
-# 100. Troubleshooting: Physical File Exists but Verifier Says Missing
-
-Possible causes:
-
-- wrong local path;
-- case sensitivity;
-- filename mismatch;
-- manifest from another build;
-- alias points elsewhere;
-- file stored under wrong host directory.
-
-Use the manifest mapping to identify the expected exact path.
-
----
-
-# 101. Troubleshooting: Too Many Physical Files
-
-If storage contains more files than the current inventory expects:
-
-- look for old-release artifacts;
-- stale partials;
-- manual copies;
-- retired models;
-- unknown files.
-
-Do not delete them until you determine whether they are needed for legacy compatibility.
-
----
-
-# 102. Troubleshooting: Too Few Physical Files
-
-If the physical count is lower than expected:
-
-- run Downloader;
-- inspect missing report;
-- confirm aliases are not being miscounted;
-- confirm unique physical-file count rather than logical-entry count.
-
----
-
-# 103. Troubleshooting: Manifest Diff After Rerun
-
-Some differences are expected if:
-
-- inventory changed;
-- new assets were recovered;
-- schema changed;
-- provenance changed.
-
-Unexpected differences with unchanged inputs should be investigated.
-
-Stable generation is useful for release auditing.
-
----
-
-# 104. Manifest Security / Integrity Principles
-
-The manifest system follows several principles.
-
-## Principle 1
+Examples:
 
 ```text
-Valid JSON is not automatically trusted JSON.
+payload checksum mismatch
+invalid schema
+duplicate path
+bad provenance
+one-sided discovery/server state
 ```
 
-## Principle 2
+Response:
 
 ```text
-Authenticate the same bytes that are parsed.
+Creator reconciliation / recovery
 ```
 
-## Principle 3
+## Physical file failure
+
+Examples:
 
 ```text
-Observed requests are not automatically server assets.
+missing selected file
+size mismatch
+SHA-256 mismatch
 ```
 
-## Principle 4
+Response:
 
 ```text
-Logical identity is richer than filename.
-```
-
-## Principle 5
-
-```text
-Alias relationships must be explicit.
-```
-
-## Principle 6
-
-```text
-Recovered state must be reconciled across required manifests.
-```
-
-## Principle 7
-
-```text
-Manifest state and physical file state must agree.
-```
-
-## Principle 8
-
-```text
-Reports and Error.txt do not replace trusted manifests.
-```
-
----
-
-# 105. Manifest State Machine
-
-A simplified recovered-asset state model:
-
-```text
-                  ┌─────────────────┐
-                  │ Unknown Request │
-                  └────────┬────────┘
-                           │
-                           ▼
-                  ┌─────────────────┐
-                  │ Error/Discovery │
-                  └────────┬────────┘
-                           │
-                           ▼
-                  ┌──────────────────┐
-                  │Recover Candidate │
-                  └────────┬─────────┘
-                           │
-                           ▼
-                  ┌─────────────────┐
-                  │ Validate / Hash │
-                  └────────┬────────┘
-                           │
-                           ▼
-                  ┌─────────────────┐
-                  │Discovered Assets│
-                  └────────┬────────┘
-                           │
-                           ▼
-                  ┌─────────────────┐
-                  │  Server Assets  │
-                  └────────┬────────┘
-                           │
-                           ▼
-                  ┌─────────────────┐
-                  │ Reconciliation  │
-                  └────────┬────────┘
-                           │
-                           ▼
-                  ┌─────────────────┐
-                  │    Verifier     │
-                  └────────┬────────┘
-                           │
-                           ▼
-                         PASS
-```
-
----
-
-# 106. Manifest System in the Full Project
-
-```text
-Creator
-   ↓
-generates/reconciles manifests
-   ↓
 Downloader
-   ↓
-uses inventory to acquire files
-   ↓
+      ↓
 Verifier
-   ↓
-checks manifests + physical files
-   ↓
-Repeater
-   ↓
-uses Server Assets to serve requests
-   ↓
-unknown request
-   ↓
-Error.txt
-   ↓
-Creator recovery
-   ↓
-Discovered Assets + Server Assets
 ```
 
-The manifest system is therefore the structured state layer connecting every major component.
+---
+
+# 72. Do Not Repair Metadata by Changing the Expected Hash
+
+If a physical file does not match the frozen expected SHA-256:
+
+```text
+current bytes
+      ≠
+expected inventory bytes
+```
+
+The normal response is to repair the physical file.
+
+Do not modify the frozen digest merely to make the current file pass.
+
+That would reverse the trust relationship.
 
 ---
 
-# 107. Responsibility Summary
+# 73. Do Not Promote Unknown Requests Manually
 
-| Area | Manifest / Inventory Responsibility |
+An Error.txt URL should not be copied directly into a manifest merely because it looks plausible.
+
+The recovery workflow establishes:
+
+- request eligibility;
+- acceptable source;
+- physical path;
+- byte identity;
+- provenance;
+- manifest partition;
+- serving relationship.
+
+Manual promotion bypasses those checks.
+
+---
+
+# 74. Inventory Principles
+
+```text
+Frozen reference state stays frozen.
+```
+
+```text
+Dynamic recovery state stays separately mutable.
+```
+
+```text
+Selection changes active requirements, not frozen authority.
+```
+
+```text
+Logical routes and physical files are counted separately.
+```
+
+```text
+One physical path cannot have conflicting byte identity.
+```
+
+```text
+Discovered Inventory and Discovered Assets cannot own the same path.
+```
+
+```text
+Server Assets does not override stronger frozen/discovered ownership.
+```
+
+```text
+Payload checksums protect manifest record sets.
+```
+
+```text
+A parseable JSON file is not automatically trusted state.
+```
+
+---
+
+# 75. Responsibility Summary
+
+| State | Primary role |
 | --- | --- |
-| **Manifest Index** | Anchor expected generated manifest state |
-| **Server Assets** | Describe server-visible known resources |
-| **Discovered Assets** | Preserve trusted runtime discoveries and recovery state |
-| **Logical identity** | Distinguish request/asset identities |
-| **Physical mapping** | Map logical records to repository files |
-| **Expected size** | Provide byte-count integrity metadata |
-| **Expected SHA-256** | Provide cryptographic integrity metadata where authoritative |
-| **Aliases** | Preserve explicit alternate request identities |
-| **Provenance** | Record where recovered assets came from |
-| **Migration** | Carry valid previous state forward |
-| **Reconciliation** | Ensure related manifests agree |
-| **Reporting support** | Enable accurate found/missing/fixed accounting |
+| **Frozen Snapshot Manifests** | Preserve application/version reference inventory |
+| **Manifest Index** | Anchor and summarize the frozen snapshot set |
+| **Server Assets** | Describe explicit server-visible support/resource state |
+| **Discovered Inventory** | Preserve recovered model/package inventory |
+| **Discovered Assets** | Preserve recovered support/static asset state |
+| **Install Selection** | Define active optional frozen requirements |
+| **SHA-256 Repair** | Carry actionable Verifier repair requests to the Downloader |
+| **Error.txt** | Record approved unresolved runtime observations |
+| **Destination Collision Report** | Audit logical routes sharing physical destinations |
 
 ---
 
-# 108. Where to Go Next
+# 76. Where to Go Next
 
-The next page documents how runtime discoveries, `Error.txt`, trusted recovery sources, and manifest reconciliation work together:
+The next page documents how unresolved runtime requests are converted into validated discovered state:
 
 **[11. Dynamic Recovery & Error Discovery](Dynamic-Recovery-and-Error-Discovery)**
 
@@ -2152,7 +1659,7 @@ Related pages:
 - **[HTTPS Server / Repeater](HTTPS-Server-and-Repeater)**
 - **[Integrity & Trust Model](Integrity-and-Trust-Model)**
 - **[Directory Structure](Directory-Structure)**
-- **[Developer / Engineering Notes](Developer-and-Engineering-Notes)**
+- **[Testing & Self-Test](Testing-and-Self-Test)**
 
 ---
 
