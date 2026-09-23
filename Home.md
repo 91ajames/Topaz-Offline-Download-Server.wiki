@@ -1,241 +1,289 @@
 # Topaz Offline Download Server
 
----
-
-Just want to use it?
-→ Installation & Quick Start
-
-Want to understand how it works?
-→ Architecture / How It Works
-
-Developing or auditing it?
-→ Developer / Engineering Notes
-
----
-
 > **Create, verify, preserve, and locally serve Topaz application assets for offline operation.**
 
-The **Topaz Offline Download Server** is a cross-platform system for downloading, validating, preserving, and locally serving Topaz application models and supporting assets so supported Topaz software can operate against a controlled offline repository.
+The **Topaz Offline Download Server** is a cross-platform system for building and maintaining a verified local repository of Topaz application models and support resources, then serving those resources through the hostnames and request paths expected by supported applications.
 
-The project recreates the portions of Topaz model-delivery infrastructure needed by supported applications. It maintains a verified local asset repository, provides HTTPS endpoints corresponding to Topaz model hosts, validates known files using authoritative integrity information when available, and includes a recovery system for identifying previously unknown assets requested by applications.
-
----
-
-## What Problem Does This Project Solve?
-
-Topaz applications may download AI models, supporting archives, configuration data, or other application resources from remote Topaz infrastructure.
-
-For long-term offline use, this creates several challenges:
-
-- Required resources may not already exist locally.
-- Applications may request assets only when particular features are used.
-- Different Topaz products and versions may use different hosts and URL structures.
-- Previously available assets may eventually change or disappear from remote infrastructure.
-- Simply possessing a file does not establish that the file is complete or correct.
-- An application may reveal additional resources only through runtime requests.
-- HTTPS-based application traffic requires more than a conventional local HTTP file server.
-
-The Topaz Offline Download Server addresses these problems by providing a controlled local environment consisting of:
-
-- an offline asset repository;
-- authoritative and discovered asset manifests;
-- download and repair tooling;
-- SHA-256 integrity verification;
-- a local HTTPS server;
-- certificate-management support;
-- Topaz hostname handling;
-- runtime discovery and recovery mechanisms;
-- application-specific resources;
-- and self-test and validation tooling.
+The project combines repository construction, integrity verification, local HTTP/HTTPS serving, runtime discovery, recovery, and preservation into one coordinated environment.
 
 ---
 
-## Project Goals
+# 1. Current Implementation
 
-### Offline Availability
+```text
+Topaz Offline Download Creator 7.0.3
+Build 262
+```
 
-Preserve the resources required by supported Topaz applications so they can be served locally instead of depending on continued access to remote model infrastructure.
+Supported operating-system families:
 
-### Integrity
+```text
+Windows
+Linux
+macOS
+```
 
-Verify files using authoritative SHA-256 information where available and avoid treating an incomplete or incorrect download as valid merely because a file exists.
-
-### Repeatability
-
-Allow another installation of the project to reconstruct and verify the same repository from its manifests and metadata.
-
-### Dynamic Discovery
-
-Handle resources that were not known when the original inventory was created by recording runtime requests and incorporating trusted discoveries into the repository.
-
-### Cross-Platform Operation
-
-Support:
-
-- Windows
-- Linux
-- macOS
-
-while preserving equivalent repository and verification behavior where practical.
-
-### Compatibility
-
-Reproduce the request paths, hostnames, and HTTPS behavior expected by supported Topaz applications closely enough for local operation.
-
-### Recoverability
-
-Detect missing, damaged, incomplete, or newly discovered resources and provide a defined recovery path rather than silently accepting inconsistent repository state.
+The Creator and the programs, manifests, launchers, and support files it generates are intended to operate as one matched set.
 
 ---
 
-## What This Project Is Not
+# 2. What Problem Does the Project Solve?
 
-The Topaz Offline Download Server is not intended to:
+Topaz applications can request models, archives, metadata, configuration files, and other resources from remote infrastructure.
 
-- replace or modify the Topaz applications themselves;
+For long-term offline use, several problems have to be solved:
+
+- required resources may not already exist locally;
+- some resources are requested only when particular features are used;
+- different products and generations use different hosts and URL structures;
+- upstream resources can change or become unavailable;
+- a file existing on disk does not prove that it is complete or correct;
+- runtime application activity can reveal previously unknown requirements;
+- HTTPS requests require local TLS and hostname handling, not only a basic file server.
+
+The project addresses these problems with a controlled local repository and a defined trust/recovery model.
+
+---
+
+# 3. Project Goals
+
+## Offline availability
+
+Preserve the resources required by supported application versions so those resources can be served locally without depending on continued upstream availability.
+
+## Integrity
+
+Validate known files against expected integrity information, using authoritative SHA-256 where available.
+
+## Preservation
+
+Keep physical files together with the metadata needed to explain what those files are, where they belong, and how their integrity was established.
+
+## Repeatability
+
+Allow the repository and generated environment to be rebuilt and reverified from known project state.
+
+## Dynamic recovery
+
+Record approved unknown runtime requests and provide a controlled path for recovering, validating, and incorporating new resources.
+
+## Compatibility
+
+Reproduce the host, path, and local serving behavior needed by supported Topaz applications.
+
+## Cross-platform operation
+
+Provide equivalent repository and verification behavior across Windows, Linux, and macOS where practical.
+
+---
+
+# 4. What This Project Is Not
+
+The project is not intended to:
+
+- modify Topaz applications;
 - alter Topaz model contents;
-- bypass application licensing or activation;
-- guarantee compatibility with every historical or future Topaz product;
-- automatically treat every unknown application request as trusted;
-- guarantee that an asset can be recovered after it disappears from all available sources;
-- function as a general-purpose Internet caching proxy;
-- assume that downloaded bytes are trustworthy solely because a transfer completed.
+- bypass licensing or activation;
+- guarantee support for every historical or future application version;
+- automatically trust every unknown request;
+- guarantee recovery of a resource that no longer exists at any usable source;
+- operate as a general-purpose transparent Internet proxy;
+- treat a completed transfer as proof that the returned bytes are correct.
+
+Offline model/resource serving is also separate from account, activation, update, licensing, and cloud-service behavior.
 
 ---
 
-## System Overview
-
-The project is composed of several cooperating components.
+# 5. Main Components
 
 | Component | Purpose |
 | --- | --- |
-| **Offline Download Creator** | Builds the project tools, manifests, configuration, and supporting resources used to construct the offline environment. |
-| **Downloader** | Retrieves required resources, validates downloads, repairs missing or damaged files, and builds the local repository. |
-| **SHA-256 Verifier** | Independently validates repository files and checks consistency against the generated manifest and database information. |
-| **HTTPS Server / Repeater** | Serves local resources using the request patterns and hostnames expected by Topaz applications. |
-| **Certificate System** | Creates and manages the local TLS certificate required for HTTPS operation. |
-| **Manifest System** | Records authoritative inventory, discovered resources, integrity information, URL relationships, and related metadata. |
-| **Recovery System** | Converts previously unknown runtime requests and error information into recoverable asset records when they can be trusted. |
-| **Self-Test System** | Exercises important download, rejection, HTTPS, manifest, and integrity behavior before a build is considered usable. |
+| **Offline Download Creator** | Generates the coordinated project package, manifests, helpers, and configuration. |
+| **Downloader** | Builds and repairs the physical repository while enforcing integrity and filesystem-safety rules. |
+| **SHA-256 Verifier** | Independently verifies the selected repository and manifest relationships. |
+| **Server Repeater** | Serves known application-facing routes from the local repository and records approved unresolved requests. |
+| **Certificate System** | Provides the local TLS material and trust integration used by HTTPS serving. |
+| **Manifest System** | Describes inventory, integrity metadata, discovered state, route relationships, and provenance. |
+| **Recovery System** | Converts runtime observations into validated, reconciled repository state. |
+| **Self-Test System** | Exercises important positive and negative behaviors before release use. |
 
 ---
 
-## Basic Architecture
+# 6. High-Level Architecture
 
 ```text
-                         ┌──────────────────────┐
-                         │  Topaz Application   │
-                         └──────────┬───────────┘
-                                    │
-                              HTTPS request
-                                    │
-                                    ▼
-                    ┌───────────────────────────┐
-                    │ Local Topaz HTTPS Server  │
-                    └─────────────┬─────────────┘
-                                  │
-                    Request mapped to local asset
-                                  │
-                                  ▼
-                    ┌───────────────────────────┐
-                    │ Offline Asset Repository  │
-                    └─────────────┬─────────────┘
-                                  │
-                    ┌─────────────┴─────────────┐
-                    │                           │
-                    ▼                           ▼
-          ┌─────────────────┐        ┌────────────────────┐
-          │ Manifest System │        │ Discovery/Recovery │
-          └────────┬────────┘        └─────────┬──────────┘
-                   │                           │
-                   └────────────┬──────────────┘
-                                ▼
-                      ┌──────────────────┐
-                      │ Downloader /     │
-                      │ Repair Process   │
-                      └────────┬─────────┘
-                               ▼
-                      ┌──────────────────┐
-                      │ SHA-256 Verifier │
-                      └──────────────────┘
+                    Topaz Application
+                           │
+                           │ local request
+                           ▼
+                  Server Repeater
+                           │
+                 known route mapping
+                           │
+                           ▼
+                 Offline Repository
+                    │             │
+                    │             │
+                    ▼             ▼
+                Manifests      Recovery
+                    │             │
+                    └──────┬──────┘
+                           ▼
+                       Creator
+                           │
+                           ▼
+                       Downloader
+                           │
+                           ▼
+                        Verifier
 ```
 
 At a high level:
 
-1. A Topaz application requests a resource.
-2. The configured hostname resolves to the local server.
-3. The HTTPS server receives the request.
-4. The server maps the requested URL to the corresponding offline resource.
-5. If the resource exists and is valid, it is returned locally.
-6. Missing or unknown resources can be recorded for recovery.
-7. The Downloader obtains or repairs required resources.
-8. The SHA-256 Verifier independently validates the resulting repository.
+1. The application requests a known resource.
+2. Local hostname routing directs that request to the Repeater.
+3. The Repeater resolves the approved logical route to the local repository.
+4. Known valid resources are served locally.
+5. Approved unresolved requests can be recorded for recovery.
+6. The Creator reconciles inventory, recovery, manifests, and generated state.
+7. The Downloader obtains or repairs required physical files.
+8. The Verifier independently checks the resulting repository state.
 
 ---
 
-## Integrity Philosophy
+# 7. Integrity Philosophy
 
-### File existence is not file validity
-
-The project does not assume that a file is valid simply because it is present on disk.
+The central rule is:
 
 ```text
-File exists
-     ≠
-File downloaded successfully
-     ≠
-File is complete
-     ≠
-File is authentic
-     ≠
-File matches the authoritative inventory
+file exists
+      ≠
+file is valid
 ```
 
-Where authoritative integrity information is available, validation can include:
+Related rules include:
 
 ```text
-Expected size
-       +
-Expected SHA-256
-       +
-Manifest identity
-       +
-Download/source metadata
-       ↓
-Accepted repository asset
+same filename
+      ≠
+same asset
 ```
 
-Where no authoritative SHA-256 exists, other validation mechanisms may be used. Those resources do not automatically receive the same trust status as assets validated against authoritative cryptographic hashes.
+```text
+same size
+      ≠
+same bytes
+```
 
-For a deeper description, see **[Integrity & Trust Model](Integrity-and-Trust-Model)**.
+```text
+transfer succeeded
+      ≠
+integrity succeeded
+```
+
+```text
+file recovered
+      ≠
+recovery complete
+```
+
+```text
+Found
+      ≠
+Fixed
+```
+
+Where authoritative SHA-256 exists, a match establishes byte identity relative to that expected digest. It does not by itself prove publisher authorship or act as a digital signature.
+
+For the complete model, see **[Integrity & Trust Model](Integrity-and-Trust-Model)**.
 
 ---
 
-## Authoritative and Discovered Assets
+# 8. Logical Resources and Physical Files
 
-The server distinguishes between resources already known to the project and resources learned through application activity.
+The project distinguishes logical resource identity from physical storage.
 
-### Authoritative / Server Inventory
+Multiple approved logical routes can map to one physical file:
 
-These are resources already represented by the project's established inventory and integrity metadata.
+```text
+logical route A ─┐
+                 ├──► physical file
+logical route B ─┘
+```
 
-### Discovered Resources
+That relationship must be explicit.
 
-These are resources observed through actual application behavior that were not originally present in the authoritative inventory.
-
-Discovery does **not** mean automatic trust.
-
-Newly observed resources must pass through the appropriate recovery, validation, and reconciliation process before they are considered usable repository assets.
-
-For details, see **[Dynamic Recovery & Error Discovery](Dynamic-Recovery-and-Error-Discovery)**.
+The project does not deduplicate resources merely because their filenames look the same.
 
 ---
 
-## HTTPS and Topaz Hostnames
+# 9. Authoritative and Discovered State
 
-Topaz applications may request resources from several different hostnames.
+The repository contains both established and learned state.
 
-Known infrastructure handled by the project has included:
+## Established inventory
+
+Resources already represented by the project's known inventory and integrity metadata.
+
+## Discovered state
+
+Resources learned from real application activity and later processed through recovery.
+
+Discovery does not mean automatic trust.
+
+A discovered resource must still pass the applicable source, integrity, provenance, manifest, and reconciliation checks before it becomes trusted repository state.
+
+See **[Dynamic Recovery & Error Discovery](Dynamic-Recovery-and-Error-Discovery)**.
+
+---
+
+# 10. Selectable Application Installation
+
+The current Creator supports a persistent installation profile for optional application/version groups.
+
+This allows the preserved project inventory to remain broad while the active installation can require only the application versions the user actually wants.
+
+Conceptually:
+
+```text
+complete preserved inventory
+        ↓
+choose required application/version groups
+        ↓
+save selection
+        ↓
+Downloader uses selected requirements
+        ↓
+Verifier checks the same selected requirements
+```
+
+Selection changes which optional physical assets are required.
+
+It does **not** weaken the integrity rules applied to those assets.
+
+Mandatory dynamic recovery/discovery state remains part of the project environment.
+
+---
+
+# 11. Supported Application Families
+
+The project includes resources and compatibility work associated with:
+
+- Topaz Gigapixel;
+- Topaz Photo / Photo AI;
+- Topaz Video / Video AI;
+- Topaz Sharpen AI;
+- legacy Topaz model infrastructure.
+
+Specific tested versions and generation notes are documented on **[Supported Applications & Versions](Supported-Applications-and-Versions)**.
+
+Application numbering is not always chronological across product generations, so the compatibility page should be used instead of inferring age from version number alone.
+
+---
+
+# 12. Local Hostnames
+
+Known infrastructure represented by the project includes host families such as:
 
 ```text
 models.topazlabs.com
@@ -247,11 +295,21 @@ et.topazlabs.com
 api.topaz-labs.net
 ```
 
-The exact set may change as application behavior evolves.
+Additional approved hosts can exist in the generated inventory.
 
-The local server accepts supported requests intended for Topaz infrastructure and serves corresponding resources from the offline repository.
+The generated route data is the authority for the current package.
 
-Because these requests use HTTPS, the local server also requires a locally trusted TLS certificate so supported applications can establish encrypted connections with the replacement server.
+---
+
+# 13. Local HTTP and HTTPS
+
+Local serving and upstream acquisition are separate policies.
+
+Ordinary exact known model routes can be served locally through the protocols permitted by the current generated route map.
+
+Specific probe/support routes can remain explicitly HTTPS-only.
+
+Upstream acquisition remains subject to the Downloader's retrieval and trust policy and should not be inferred from local protocol compatibility.
 
 For details, see:
 
@@ -260,44 +318,14 @@ For details, see:
 
 ---
 
-## Supported Operating Systems
+# 14. Repository Lifecycle
 
-The project is designed for the following platforms:
-
-| Platform | Support |
-| --- | --- |
-| Windows | Supported |
-| Linux | Supported |
-| macOS | Supported |
-
-Specific tested versions and platform notes are listed on **[Supported Applications & Versions](Supported-Applications-and-Versions)**.
-
----
-
-## Supported Topaz Applications
-
-Development and testing have included resources associated with:
-
-- Topaz Gigapixel
-- Topaz Photo AI
-- Topaz Video
-- Topaz Sharpen AI
-- Legacy Topaz model infrastructure
-
-Compatibility can vary by application version, model generation, and resource type.
-
-See **[Supported Applications & Versions](Supported-Applications-and-Versions)** for the detailed compatibility matrix.
-
----
-
-## Repository Lifecycle
-
-The repository is not simply downloaded once and forgotten.
-
-Its normal lifecycle is:
+The repository is maintained rather than downloaded once and forgotten.
 
 ```text
 Create
+  ↓
+Select
   ↓
 Download
   ↓
@@ -314,507 +342,215 @@ Reconcile
 Verify again
 ```
 
-### Create
+## Create
 
-The Offline Download Creator generates the required project tools, configuration, and manifest data.
+The Creator generates the current project state and tools.
 
-### Download
+## Select
 
-The Downloader constructs the local repository from known resources.
+The installation profile identifies which optional application/version groups are active.
 
-### Verify
+## Download
 
-The SHA-256 Verifier confirms repository integrity and manifest relationships.
+The Downloader constructs or repairs the required physical repository.
 
-### Serve
+## Verify
 
-The local HTTPS server supplies resources to supported Topaz applications.
+The Verifier independently checks the selected file set and manifest relationships.
 
-### Observe
+## Serve
 
-Previously unknown application requests may be captured during runtime.
+The Repeater supplies known local resources.
 
-### Recover
+## Observe
 
-Missing resources may be retrieved when an acceptable source can be established.
+Approved unresolved application requests can be recorded.
 
-### Reconcile
+## Recover
 
-Recovered information is incorporated into the appropriate manifest state.
+The Creator can process those requests and attempt controlled recovery.
 
-### Verify Again
+## Reconcile
 
-The resulting repository is checked again to confirm that recovery did not leave the file set or manifests in an inconsistent state.
+Recovered information is incorporated into the appropriate persistent state.
 
----
+## Verify again
 
-## Important Terminology
-
-### Asset
-
-A model, archive, configuration file, metadata file, or other resource required by a supported Topaz application.
-
-### Authoritative Integrity Data
-
-Known information—particularly file size and SHA-256—used to establish that an asset matches its expected contents.
-
-### Offline Repository
-
-The locally preserved collection of Topaz resources served by the project.
-
-### Manifest
-
-Structured metadata describing assets, their locations, integrity information, provenance, or related state.
-
-### Discovered Asset
-
-A resource learned from actual application behavior rather than from the original inventory.
-
-### Recovery
-
-The process used to locate, validate, and record a missing or newly discovered resource.
-
-### Repeater / Server
-
-The HTTPS service that receives supported application requests and responds using the offline repository.
-
-### Repair
-
-Replacement or restoration of a repository file that is missing or fails expected integrity checks.
+The final repository is checked after changes.
 
 ---
 
-## Repository Preservation Guidelines
+# 15. What Happens When Something Is Missing?
 
-Because the repository is intended for long-term preservation, changes should preserve both asset integrity and the metadata used to establish that integrity.
+A previously unknown request does not automatically become trusted.
 
-Recommended practices:
-
-- Do not manually overwrite verified assets unless you understand the consequences.
-- Keep manifest files together with the repository.
-- Back up the repository after a clean verification.
-- Re-run verification after major changes or repairs.
-- Do not assume two files with the same filename are necessarily equivalent.
-- Preserve integrity and provenance information when moving or restoring repository contents.
-
----
-
-## Quick Start Overview
-
-A new installation generally follows this process:
+The normal recovery path is:
 
 ```text
-1. Run the Offline Download Creator
-2. Generate the project tools and manifests
-3. Run the Downloader
-4. Complete or repair the offline repository
-5. Run the SHA-256 Verifier
-6. Configure the local HTTPS certificate
-7. Start the HTTPS server
-8. Configure Topaz hostname routing
-9. Launch the supported Topaz application
-10. Investigate any previously unknown resource requests
+application request
+      ↓
+Repeater records approved unresolved request
+      ↓
+Creator evaluates recovery
+      ↓
+acceptable source identified
+      ↓
+resource acquired
+      ↓
+size / SHA-256 measured or checked
+      ↓
+provenance recorded
+      ↓
+manifest state reconciled
+      ↓
+Verifier
+      ↓
+Repeater retest
 ```
 
-For complete instructions, continue to:
-
-**[2. Installation & Quick Start](Installation-and-Quick-Start)**
+If the complete required state cannot be established, the item remains unresolved.
 
 ---
 
-## What Happens When Something Is Missing?
+# 16. Repository Preservation
 
-Offline operation does not assume that the original inventory will remain permanently complete.
+A strong preservation copy includes more than model files.
 
-If a supported Topaz application requests a previously unknown resource, the request can be captured by the project's recovery workflow.
+Preserve:
 
-The system can then attempt to:
+- physical repository assets;
+- manifests;
+- Manifest Index;
+- Server Assets;
+- discovered/recovered state;
+- current Creator;
+- generated tools;
+- relevant recovery/report state.
 
-1. identify the missing resource;
-2. determine a suitable source;
-3. retrieve the asset;
-4. validate the recovered bytes;
-5. record the asset and its provenance;
-6. reconcile the relevant manifest state;
-7. make the asset available to the local server;
-8. reverify the resulting repository state.
+A strong backup point is:
 
-An observed URL or successfully downloaded file is **not**, by itself, sufficient to mark a recovery as trusted or complete.
-
----
-
-## Project Status
-
-Build 262 is the current stable project baseline. Development and future release candidates continue to undergo validation before they replace it.
-
-Release-candidate builds may undergo:
-
-- source review;
-- generated-artifact comparison;
-- targeted regression testing;
-- integrity testing;
-- platform-specific testing;
-- HTTPS and certificate testing;
-- recovery and manifest-consistency testing;
-- full Creator self-tests.
-
-Only builds that complete the required validation process are treated as stable release baselines.
+```text
+Downloader complete
+        ↓
+Verifier PASS
+        ↓
+server test PASS
+        ↓
+no unresolved recovery state
+        ↓
+backup
+```
 
 ---
 
-# Documentation
+# 17. Quick Start Overview
 
-The wiki is organized into the following pages.
+A normal new installation follows this general order:
+
+```text
+1. Run the Creator.
+2. Choose the required application/version profile.
+3. Generate/reconcile the project package.
+4. Run the Downloader.
+5. Run the SHA-256 Verifier.
+6. Start the Repeater launcher.
+7. Complete local certificate/hostname setup when prompted.
+8. Test the supported application.
+9. Process any approved unresolved requests if they appear.
+10. Reverify after recovery or repair.
+```
+
+For full instructions, continue to **[Installation & Quick Start](Installation-and-Quick-Start)**.
+
+---
+
+# 18. Reading the Wiki Without Reading Everything
+
+The wiki is a reference set; all pages are not required reading.
+
+## New user
+
+1. **Home / Project Overview**
+2. **[Installation & Quick Start](Installation-and-Quick-Start)**
+3. **[Supported Applications & Versions](Supported-Applications-and-Versions)**
+4. **[Troubleshooting](Troubleshooting)** when needed
+
+## Understand the architecture
+
+1. **[Architecture / How It Works](Architecture-and-How-It-Works)**
+2. **[Offline Download Creator](Offline-Download-Creator)**
+3. **[Downloader](Downloader)**
+4. **[SHA-256 Verifier](SHA-256-Verifier)**
+5. **[HTTPS Server / Repeater](HTTPS-Server-and-Repeater)**
+6. **[Manifests & Asset Inventory](Manifests-and-Asset-Inventory)**
+7. **[Integrity & Trust Model](Integrity-and-Trust-Model)**
+
+## Developing or auditing
+
+1. **[Architecture / How It Works](Architecture-and-How-It-Works)**
+2. **[Manifests & Asset Inventory](Manifests-and-Asset-Inventory)**
+3. **[Dynamic Recovery & Error Discovery](Dynamic-Recovery-and-Error-Discovery)**
+4. **[Integrity & Trust Model](Integrity-and-Trust-Model)**
+5. **[Testing & Self-Test](Testing-and-Self-Test)**
+6. **[Developer / Engineering Notes](Developer-and-Engineering-Notes)**
+7. **[Changelog / Release History](Changelog-and-Release-History)**
+
+## Project background
+
+See **[Project Origin & Engineering Rationale](Project-Origin-and-Engineering-Rationale)**.
+
+---
+
+# 19. Wiki Pages
 
 ## Getting Started
 
-### 1. Home / Project Overview
-
-**You are here.**
-
-Introduces the project, architecture, terminology, goals, integrity model, and documentation structure.
-
-### 2. [Installation & Quick Start](Installation-and-Quick-Start)
-
-From a clean system to a functioning offline server.
-
-Covers:
-
-- prerequisites;
-- initial directory setup;
-- Creator execution;
-- Downloader execution;
-- repository verification;
-- certificate installation;
-- hostname routing;
-- starting the server;
-- first application test;
-- determining whether the installation succeeded.
-
-### 3. [Architecture / How It Works](Architecture-and-How-It-Works)
-
-Detailed system architecture.
-
-Covers:
-
-- request flow;
-- URL-to-file mapping;
-- local HTTPS serving;
-- asset lookup;
-- download flow;
-- repair flow;
-- verification flow;
-- discovery flow;
-- recovery flow;
-- manifest reconciliation.
-
-### 4. [Supported Applications & Versions](Supported-Applications-and-Versions)
-
-Application compatibility information.
-
-Covers:
-
-- Topaz products;
-- tested application releases;
-- model generations;
-- known hostnames;
-- known application-specific behavior;
-- compatibility notes and exceptions.
-
----
+1. **Home / Project Overview**
+2. **[Installation & Quick Start](Installation-and-Quick-Start)**
+3. **[Architecture / How It Works](Architecture-and-How-It-Works)**
+4. **[Supported Applications & Versions](Supported-Applications-and-Versions)**
 
 ## Components
 
-### 5. [Offline Download Creator](Offline-Download-Creator)
-
-Documents the Creator itself.
-
-Covers:
-
-- purpose;
-- generated files;
-- embedded assets;
-- configuration generation;
-- manifest generation;
-- platform helper generation;
-- self-test;
-- normal output;
-- failure behavior.
-
-### 6. [Downloader](Downloader)
-
-Documents repository construction and repair.
-
-Covers:
-
-- normal downloads;
-- existing-file handling;
-- partial files;
-- retries;
-- repair downloads;
-- authoritative size validation;
-- SHA-256 validation;
-- rejected downloads;
-- recovery downloads;
-- reports and logs.
-
-### 7. [SHA-256 Verifier](SHA-256-Verifier)
-
-Documents independent repository verification.
-
-Covers:
-
-- file validation;
-- manifest validation;
-- cross-manifest checks;
-- authoritative hashes;
-- expected output;
-- rejection behavior;
-- missing files;
-- repaired files;
-- failure interpretation.
-
-### 8. [HTTPS Server / Repeater](HTTPS-Server-and-Repeater)
-
-Documents the local application-facing server.
-
-Covers:
-
-- startup;
-- routes;
-- Topaz host handling;
-- SNI;
-- HTTPS-only resources;
-- redirects;
-- local asset serving;
-- runtime request handling;
-- request logging;
-- platform launchers.
-
-### 9. [Certificates & Local HTTPS](Certificates-and-Local-HTTPS)
-
-Documents TLS setup.
-
-Covers:
-
-- certificate generation;
-- certificate lifetime;
-- trust installation;
-- certificate status;
-- replacement and rotation;
-- removal;
-- Windows behavior;
-- Linux behavior;
-- macOS behavior;
-- troubleshooting certificate failures.
-
----
+5. **[Offline Download Creator](Offline-Download-Creator)**
+6. **[Downloader](Downloader)**
+7. **[SHA-256 Verifier](SHA-256-Verifier)**
+8. **[HTTPS Server / Repeater](HTTPS-Server-and-Repeater)**
+9. **[Certificates & Local HTTPS](Certificates-and-Local-HTTPS)**
 
 ## Repository and Integrity
 
-### 10. [Manifests & Asset Inventory](Manifests-and-Asset-Inventory)
-
-Documents the project's inventory files and relationships.
-
-Covers:
-
-- Server Assets;
-- Discovered Assets;
-- manifest index;
-- authoritative inventory;
-- asset identity;
-- SHA-256 metadata;
-- file size metadata;
-- URL metadata;
-- provenance;
-- manifest reconciliation.
-
-### 11. [Dynamic Recovery & Error Discovery](Dynamic-Recovery-and-Error-Discovery)
-
-Documents how previously unknown assets are handled.
-
-Covers:
-
-- runtime discovery;
-- Error.txt workflow;
-- unknown resources;
-- recovery source selection;
-- trusted discovered records;
-- recovered assets;
-- manifest updates;
-- reconciliation;
-- unresolved recovery state.
-
-### 12. [Integrity & Trust Model](Integrity-and-Trust-Model)
-
-Documents what it means for an asset to be trusted.
-
-Covers:
-
-- authoritative SHA-256;
-- authoritative size;
-- provenance;
-- existing-file validation;
-- download acceptance;
-- rejection rules;
-- discovered asset trust;
-- repair trust;
-- partial file handling;
-- manifest consistency.
-
-### 13. [Directory Structure](Directory-Structure)
-
-Documents the repository layout.
-
-Covers:
-
-- configuration directories;
-- model directories;
-- generated tools;
-- manifests;
-- reports;
-- logs;
-- temporary files;
-- partial downloads;
-- embedded support resources.
-
----
+10. **[Manifests & Asset Inventory](Manifests-and-Asset-Inventory)**
+11. **[Dynamic Recovery & Error Discovery](Dynamic-Recovery-and-Error-Discovery)**
+12. **[Integrity & Trust Model](Integrity-and-Trust-Model)**
+13. **[Directory Structure](Directory-Structure)**
 
 ## Operation
 
-### 14. [Command-Line Reference](Command-Line-Reference)
+14. **[Command-Line Reference](Command-Line-Reference)**
+15. **[Troubleshooting](Troubleshooting)**
+16. **[Testing & Self-Test](Testing-and-Self-Test)**
+17. **[Known Limitations](Known-Limitations)**
 
-Documents commands, options, and flags.
+## History and Engineering
 
-Covers:
-
-- Creator options;
-- Downloader options;
-- Verifier options;
-- Server options;
-- debugging flags;
-- integrity-related flags;
-- example command lines.
-
-### 15. [Troubleshooting](Troubleshooting)
-
-Documents common problems and corrective actions.
-
-Covers:
-
-- certificate failures;
-- HTTPS failures;
-- missing assets;
-- failed downloads;
-- SHA-256 mismatches;
-- size mismatches;
-- hostname-routing problems;
-- permission problems;
-- platform-specific issues;
-- recovery failures.
-
-### 16. [Testing & Self-Test](Testing-and-Self-Test)
-
-Documents the project's validation process.
-
-Covers:
-
-- Creator self-test;
-- Downloader validation;
-- Verifier validation;
-- HTTPS route tests;
-- certificate tests;
-- rejection tests;
-- manifest consistency tests;
-- regression tests;
-- expected REJECTED behavior.
-
-### 17. [Known Limitations](Known-Limitations)
-
-Documents current project boundaries.
-
-Covers:
-
-- unsupported application behavior;
-- resources without authoritative hashes;
-- unavailable upstream assets;
-- platform-specific limitations;
-- dependency limitations;
-- unknown future Topaz changes.
+18. **[Changelog / Release History](Changelog-and-Release-History)**
+19. **[Developer / Engineering Notes](Developer-and-Engineering-Notes)**
+20. **[Project Origin & Engineering Rationale](Project-Origin-and-Engineering-Rationale)**
 
 ---
 
-## Project History
+# 20. Project Metadata
 
-### 18. [Changelog / Release History](Changelog-and-Release-History)
-
-Documents release-to-release changes.
-
-Covers:
-
-- release number;
-- build number;
-- release date;
-- important behavior changes;
-- fixed defects;
-- integrity changes;
-- compatibility changes;
-- migration notes.
-
-### 19. [Developer / Engineering Notes](Developer-and-Engineering-Notes)
-
-Documents internal engineering history and design rationale.
-
-Covers:
-
-- implementation decisions;
-- historical defects;
-- race-condition investigations;
-- TOCTOU findings;
-- partial-download findings;
-- manifest consistency work;
-- recovery-state fixes;
-- regression investigations;
-- release-candidate test history;
-- future engineering work.
-
-This page is intentionally separate from the user-facing documentation so internal development detail does not overwhelm the main operational pages.
-
----
-
-## Suggested Reading Order
-
-### New users
-
-1. Home / Project Overview
-2. Installation & Quick Start
-3. Supported Applications & Versions
-4. Troubleshooting
-
-### Advanced users
-
-1. Architecture / How It Works
-2. Downloader
-3. SHA-256 Verifier
-4. HTTPS Server / Repeater
-5. Certificates & Local HTTPS
-6. Manifests & Asset Inventory
-7. Integrity & Trust Model
-
-### Developers
-
-1. Architecture / How It Works
-2. Manifests & Asset Inventory
-3. Dynamic Recovery & Error Discovery
-4. Integrity & Trust Model
-5. Testing & Self-Test
-6. Developer / Engineering Notes
-7. Changelog / Release History
+```text
+Project:         Topaz Offline Download Server
+Creator:         Topaz Offline Download Creator 7.0.3
+Build:           262
+Platforms:       Windows / Linux / macOS
+```
 
 ---
 
 ## Next Page
-
-Continue to:
 
 **[2. Installation & Quick Start](Installation-and-Quick-Start)**
