@@ -1,1601 +1,1392 @@
 # Offline Download Creator
 
-> The **Offline Download Creator** is the build and regeneration engine for the **Topaz Offline Download Server**. It generates the Downloader, SHA-256 Verifier, HTTPS Server / Repeater, manifests, platform helpers, certificate helpers, embedded support files, and the other configuration required by the offline repository.
+> The **Offline Download Creator** is the generation, migration, recovery, and reconciliation engine for the **Topaz Offline Download Server**.
 
-For the full system design, see **[Architecture / How It Works](Architecture-and-How-It-Works)**.
+It produces the coordinated runtime package used to build, verify, and serve the offline repository.
+
+For the overall system design, see **[Architecture / How It Works](Architecture-and-How-It-Works)**.
 
 ---
 
-# 1. Current Release Baseline
-
-This page documents the Creator behavior used by the current project baseline:
+# 1. Current Implementation
 
 ```text
-Topaz Offline Download Creator
-Version: 7.0.3
-Build:   262
+Topaz Offline Download Creator 7.0.3
+Build 262
 ```
 
-Development copies can include additional release-candidate text in the filename; the stable project identity is the version and build shown above.
-
-Example release-style filename:
+Release-style source filename:
 
 ```text
 Topaz_Offline_Download_Creator-7.0.3(262).py
 ```
 
+The public project should be identified by version and build rather than by internal development filenames.
+
 ---
 
-# 2. What the Creator Does
+# 2. What the Creator Owns
 
-The Creator is the program that turns the project source into a usable offline-server package.
+The Creator is responsible for establishing the current coordinated project state.
 
-At a high level:
+Its major responsibilities are:
+
+- validate the preserved inventory;
+- load and validate existing persistent state;
+- collect the application/version installation profile;
+- derive active download/verification requirements;
+- process approved runtime recovery information;
+- migrate and reconcile previous valid state;
+- generate manifests;
+- generate the Downloader;
+- generate the SHA-256 Verifier;
+- generate the Server Repeater;
+- generate platform launchers and helpers;
+- generate certificate support files;
+- generate embedded support resources;
+- validate important generated behavior.
+
+The Creator is therefore more than a script generator.
+
+It is the component that defines how the pieces of the current release fit together.
+
+---
+
+# 3. What the Creator Does Not Own
+
+The Creator does not replace the other major components.
 
 ```text
-Creator source
-     │
-     ▼
-Generate configuration
-     │
-     ├── Downloader
-     ├── SHA-256 Verifier
-     ├── HTTPS Server / Repeater
-     ├── manifests
-     ├── platform launchers
-     ├── certificate helpers
-     ├── embedded resources
-     └── support/report files
-             │
-             ▼
-      Validate generated package
-             │
-             ▼
-      Ready for repository build
+Creator
+=
+define / generate / migrate / reconcile
 ```
 
-The Creator should normally be the **first program run** when installing or updating the project.
+```text
+Downloader
+=
+acquire / repair / install physical assets
+```
+
+```text
+Verifier
+=
+independently validate final repository state
+```
+
+```text
+Repeater
+=
+serve approved local routes
+```
+
+A successful Creator run does not prove that every selected physical asset is already present.
 
 ---
 
-# 3. Why the Creator Exists
+# 4. Why Generate the Package
 
-The project could have shipped the Downloader, Verifier, Repeater, and manifests as unrelated files.
+The project could distribute unrelated copies of the Downloader, Verifier, Repeater, and manifests.
 
-Instead, the Creator generates them as one coordinated package.
+Instead, one Creator generates the coordinated set.
 
-This provides several advantages:
+This keeps assumptions synchronized across:
 
-- all generated programs come from the same release;
-- manifest formats remain synchronized with the programs that read them;
-- platform helpers match the current server behavior;
-- embedded resources remain consistent with the current build;
-- migration and recovery logic can run before regeneration;
-- the project can validate its own generated artifacts;
-- upgrades can preserve valid repository state while replacing generated code.
+- inventory;
+- schemas;
+- paths;
+- integrity rules;
+- install selection;
+- recovery state;
+- route ownership;
+- platform helpers;
+- certificate behavior.
 
 Conceptually:
 
 ```text
-One Creator release
-      ↓
-One coordinated generated state
+one Creator release
+       ↓
+one coordinated generated state
 ```
 
 rather than:
 
 ```text
-random Downloader version
+unrelated Downloader
 +
-random Verifier version
+unrelated Verifier
 +
-random Repeater version
+unrelated Repeater
 +
-random manifest version
+stale manifests
 ```
 
 ---
 
-# 4. Creator Responsibilities
+# 5. High-Level Creator Flow
 
-The Creator is responsible for several major areas.
-
-## Package generation
-
-It generates the executable Python tools used by the rest of the project.
-
-## Manifest generation
-
-It writes the current inventory and manifest state used by the Downloader, Verifier, and Repeater.
-
-## Migration
-
-It preserves and reconciles compatible state from an existing installation when the Creator is rerun.
-
-## Recovery integration
-
-It can process unresolved runtime discovery information and incorporate valid recovered assets into the generated state.
-
-## Platform integration
-
-It creates Windows, Linux, and macOS launchers or helper files needed for certificate and server operation.
-
-## Self-test
-
-It validates important generated behaviors before the package is considered complete.
-
----
-
-# 5. Normal User Workflow
-
-For a normal installation:
+A normal Creator run follows this general sequence:
 
 ```text
-Download / copy Creator
-       ↓
-Place Creator in TopazServer directory
-       ↓
-Run Creator
-       ↓
-Generated project package appears
-       ↓
-Run Downloader
-       ↓
-Run SHA-256 Verifier
-       ↓
-Start Server Repeater
+start Creator from <ProjectRoot>
+      ↓
+establish <ProjectRoot>/TopazServer/
+      ↓
+load / validate preserved inventory
+      ↓
+inspect existing generated project state
+      ↓
+collect installation selection
+      ↓
+save / validate selection
+      ↓
+process approved recovery state
+      ↓
+migrate / reconcile manifests
+      ↓
+generate current runtime package
+      ↓
+validate generated state
+      ↓
+offer to run generated launcher
 ```
 
-For a normal project update:
+The exact console wording can evolve, but these responsibilities remain distinct.
+
+The Creator source remains in the parent project directory while the generated runtime package is built beneath:
 
 ```text
-Existing verified repository
-       ↓
-New Creator release
-       ↓
-Run new Creator
-       ↓
-Migration / reconciliation
-       ↓
-Generate new project package
-       ↓
-Run Downloader
-       ↓
-Run Verifier
-       ↓
-Retest Server Repeater
+<ProjectRoot>/TopazServer/
 ```
 
 ---
 
 # 6. Running the Creator
 
-The Creator is a Python program.
+The current directory relationship is:
+
+```text
+<ProjectRoot>/
+│
+├── Topaz_Offline_Download_Creator-7.0.3(262).py
+│
+└── TopazServer/
+    ├── Mirror/
+    ├── Config/
+    ├── Manifests/
+    ├── Certs/
+    ├── CA/
+    └── Client-CA/
+```
+
+`TopazServer/` is generated beneath the directory containing the Creator.
+
+The Creator itself does **not** need to be placed inside an already-existing `TopazServer/` directory.
 
 ## Windows
 
-Open PowerShell in the server directory:
+Example:
 
 ```powershell
-cd C:\TopazServer
-```
-
-Then run:
-
-```powershell
+cd C:\TopazProject
 py ".\Topaz_Offline_Download_Creator-7.0.3(262).py"
 ```
 
-If the Python launcher is not installed but `python` is available:
+If the Python launcher is unavailable:
 
 ```powershell
 python ".\Topaz_Offline_Download_Creator-7.0.3(262).py"
 ```
 
----
+The filename should be quoted because it contains parentheses.
 
-## Linux
+## Linux / macOS
+
+Example:
 
 ```bash
-cd /path/to/TopazServer
+cd /path/to/topaz-project
 python3 "Topaz_Offline_Download_Creator-7.0.3(262).py"
 ```
 
----
-
-## macOS
-
-```bash
-cd /path/to/TopazServer
-python3 "Topaz_Offline_Download_Creator-7.0.3(262).py"
-```
-
----
-
-# 7. PowerShell Filename Note
-
-Creator filenames contain parentheses around the build number.
-
-For example:
+After a successful generation, the major generated runtime areas are:
 
 ```text
-Topaz_Offline_Download_Creator-7.0.3(262).py
+TopazServer/Config/
+TopazServer/Manifests/
+TopazServer/Mirror/
+TopazServer/Certs/
+TopazServer/CA/
+TopazServer/Client-CA/
 ```
 
-In PowerShell, run the file through Python with the path quoted:
-
-```powershell
-py ".\Topaz_Offline_Download_Creator-7.0.3(262).py"
-```
-
-Do not rely on directly entering:
-
-```powershell
-.\Topaz_Offline_Download_Creator-7.0.3(262).py
-```
-
-because PowerShell may parse the parentheses as part of its own command syntax.
+For the complete layout, see **[Directory Structure](Directory-Structure)**.
 
 ---
 
-# 8. Generated Core Programs
+# 7. Full Preserved Inventory
 
-A successful Creator run generates the three primary runtime tools.
+The Creator validates the complete frozen project inventory independently of the user's active installation selection.
 
-## Downloader
+Current frozen inventory summary:
+
+```text
+Snapshot Manifests          : 11
+Logical Inventory Entries   : 1099
+Known Logical Inventory Size: 229.91 GB
+Unique Physical Files       : 927
+Known Unique Physical Size  : 197.20 GB
+```
+
+These totals describe the preserved reference inventory.
+
+They do not mean every user must download the entire set.
+
+---
+
+# 8. Why Logical and Physical Counts Differ
+
+The Creator distinguishes:
+
+```text
+logical inventory entry
+```
+
+from:
+
+```text
+unique physical file
+```
+
+Multiple approved logical routes can map to one physical file.
+
+Therefore:
+
+```text
+1099 logical entries
+      ≠
+1099 unique files
+```
+
+The current frozen state represents 927 unique physical files before dynamic discovered additions.
+
+---
+
+# 9. Installation Selection
+
+The Creator asks which optional application/version groups are being installed.
+
+The current selection model includes choices such as:
+
+## Current
+
+- Gigapixel 1.3.1;
+- Photo 1.6.1;
+- Video 1.6.1 **or** Video 1.7.0.
+
+## Legacy
+
+- Gigapixel 8.4.4;
+- Photo AI 4.0.1;
+- Video AI 7.1.5;
+- Sharpen AI 4.1.0.
+
+Shared Raw Models and mandatory recovery/discovery state remain enabled as required project state.
+
+---
+
+# 10. Video Selection
+
+The current Video installation selection is mutually exclusive.
+
+If Video is enabled, the Creator asks for one of:
+
+```text
+1.6.1
+```
+
+or:
+
+```text
+1.7.0
+```
+
+The active profile does not select both current Video inventories simultaneously.
+
+This prevents the normal installation path from requiring both large Video generations when only one is intended.
+
+---
+
+# 11. Gigapixel Generation Note
+
+The Creator treats:
+
+```text
+Gigapixel 8.4.4
+```
+
+as legacy and:
+
+```text
+Gigapixel 1.3.1
+```
+
+as the later post-reset line.
+
+The numbering was reset, so 8.x should not be described as newer than 1.x.
+
+---
+
+# 12. Persistent Selection State
+
+The resolved install profile is written as persistent generated state.
+
+That allows the Downloader and Verifier to derive the same active requirements.
+
+Conceptually:
+
+```text
+Creator selection
+       ↓
+saved validated profile
+       ↓
+Downloader requirements
+       +
+Verifier requirements
+```
+
+The two programs should not independently guess which application groups are active.
+
+---
+
+# 13. Selection Validation
+
+The install profile is validated before use.
+
+Important rules include:
+
+- expected schema;
+- expected keys;
+- Boolean group selections;
+- Raw Models required;
+- dynamic recovery state required;
+- incompatible current Video combinations rejected.
+
+Malformed or incomplete selection state fails closed rather than being silently guessed.
+
+---
+
+# 14. Selected Size
+
+After resolving the install profile, the Creator can calculate the known selected physical size.
+
+This provides a more useful estimate than assuming the full frozen repository must always be downloaded.
+
+Conceptually:
+
+```text
+selected application groups
+        ↓
+resolve shared physical files
+        ↓
+calculate selected known size
+```
+
+Unknown-size records, where present, are reported separately rather than being silently treated as zero-cost.
+
+---
+
+# 15. Selection Changes and Repair State
+
+A saved SHA-256 repair list belongs to a particular required repository state.
+
+If the installation selection changes, stale repair state may no longer describe the active requirements.
+
+The Creator therefore removes incompatible stale repair state when the changed selection makes it unsafe to reuse.
+
+This prevents an old repair plan from being applied blindly to a new active installation profile.
+
+---
+
+# 16. Full Inventory Still Gets Validated
+
+Selection reduces active requirements, but it does not make excluded frozen inventory structurally irrelevant.
+
+The Creator still validates the complete preserved inventory.
+
+This keeps the project reference set coherent even when the user downloads only part of it.
+
+Therefore:
+
+```text
+not selected for active download
+      ≠
+ignored by Creator inventory validation
+```
+
+---
+
+# 17. Main Generated Runtime Programs
+
+The Creator generates three primary Python runtime roles beneath:
+
+```text
+TopazServer/Config/
+```
+
+Current portable generated filenames are:
 
 ```text
 Topaz_Offline_Download_Creator_Downloader.py
+Topaz_Offline_Download_Creator_SHA256_Verifier.py
+Topaz_Offline_Download_Creator_Server_Repeater.py
 ```
 
-Purpose:
+Creator console output can also display compact aliases such as:
 
-- acquire known assets;
-- validate existing assets;
-- repair missing or invalid assets;
-- process integrity-aware download behavior;
-- write download and repair reports.
+```text
+~Downloader.py
+~SHA256_Verifier.py
+~Server_Repeater.py
+```
+
+Those compact names are presentation aliases for the generated roles.
+
+They should not be treated as alternate files that the user needs to create manually.
+
+---
+
+# 18. Downloader Generation
+
+The generated Downloader receives the inventory and integrity data required to:
+
+- validate existing files;
+- download selected missing assets;
+- repair invalid assets;
+- handle partial/resume state;
+- enforce transfer limits;
+- stage and promote candidates;
+- process applicable recovery/discovered inventory;
+- report unresolved acquisition state.
 
 See **[Downloader](Downloader)**.
 
 ---
 
-## SHA-256 Verifier
+# 19. Verifier Generation
 
-```text
-Topaz_Offline_Download_Creator_SHA256_Verifier.py
-```
+The generated SHA-256 Verifier receives the current integrity and manifest state needed to:
 
-Purpose:
-
-- independently verify the repository;
-- check authoritative SHA-256 values;
-- validate expected sizes;
-- verify manifest relationships;
-- detect missing or inconsistent state.
+- derive the same selected requirements;
+- inspect required physical files;
+- check expected size;
+- check authoritative SHA-256;
+- validate manifest relationships;
+- validate recovered/discovered state;
+- report final repository consistency.
 
 See **[SHA-256 Verifier](SHA-256-Verifier)**.
 
 ---
 
-## HTTPS Server / Repeater
+# 20. Repeater Generation
 
-```text
-Topaz_Offline_Download_Creator_Server_Repeater.py
-```
+The generated Repeater receives the current local serving state needed to:
 
-Purpose:
-
-- serve local repository assets;
-- handle Topaz hostnames;
-- provide HTTP/HTTPS routes;
-- handle TLS/SNI behavior;
-- record unresolved approved requests for later recovery.
+- listen for supported local requests;
+- identify host/path relationships;
+- handle local HTTP/HTTPS behavior;
+- maintain SNI-aware HTTPS connections;
+- serve known repository files;
+- deny unowned routes;
+- record approved unresolved runtime requests.
 
 See **[HTTPS Server / Repeater](HTTPS-Server-and-Repeater)**.
 
 ---
 
-# 9. Generated Programs Are a Matched Set
+# 21. Generated Programs Are a Matched Set
 
-The generated programs should normally be kept together.
-
-Do not intentionally mix:
+Do not intentionally combine:
 
 ```text
-Downloader from Build A
-Verifier from Build B
-Repeater from Build C
-manifests from Build D
+current Creator
++
+old Downloader
++
+different Verifier
++
+stale Repeater
++
+unrelated manifests
 ```
 
-unless you are performing a controlled developer test.
+unless performing a controlled developer experiment.
 
-The generated files can share assumptions about:
+The generated components can share assumptions about:
 
-- manifest format;
-- local paths;
-- report names;
-- integrity rules;
+- schema;
+- inventory;
+- install selection;
+- manifest integrity;
+- path layout;
 - recovery behavior;
 - route ownership;
-- embedded resources;
-- certificate behavior.
+- certificate state.
 
-For end users:
-
-> Regenerate the complete package with the current Creator instead of manually replacing individual generated tools with files from another release.
+For normal use, regenerate the coordinated package with the current Creator.
 
 ---
 
-# 10. Generated Directory Structure
+# 22. Manifest Generation
 
-The exact installation can contain additional files, but conceptually the Creator builds a structure similar to:
+The Creator generates and reconciles the structured state used by the runtime programs beneath:
 
 ```text
-<TopazServer>\
-│
-├── Topaz_Offline_Download_Creator-7.0.3(262).py
-│
-├── Config\
-│   ├── Topaz_Offline_Download_Creator_Downloader.py
-│   ├── Topaz_Offline_Download_Creator_SHA256_Verifier.py
-│   ├── Topaz_Offline_Download_Creator_Server_Repeater.py
-│   ├── manifest / inventory files
-│   ├── generated platform helpers
-│   └── generated reports / state
-│
-├── Certs\
-│   ├── generated certificate material
-│   └── removal / management helpers
-│
-└── mirrored Topaz host / asset directories
+TopazServer/Manifests/
 ```
 
-See **[Directory Structure](Directory-Structure)** for the complete layout.
-
----
-
-# 11. Manifest Generation
-
-The Creator is responsible for writing the current manifest state used by the rest of the project.
-
-The main manifest roles include:
+Important roles include:
 
 ```text
 Manifest Index
 Server Assets
+Discovered Inventory
 Discovered Assets
+captured / frozen application inventories
 ```
 
-These files are not merely documentation.
+These are operational inputs, not merely documentation.
 
-They are operational data used to determine:
+They help define:
 
-- what assets are known;
-- where they belong;
-- what integrity metadata is available;
-- what the Repeater may serve;
-- what the Verifier should expect;
-- what recovered state must be preserved.
+- what resources are known;
+- what integrity metadata applies;
+- what physical path is expected;
+- what local routes are owned;
+- what recovered state must survive reruns.
 
 ---
 
-# 12. Server Assets Generation
+# 23. Manifest Index
 
-The Server Assets state represents known assets available to the local serving architecture.
+The Manifest Index acts as an integrity-aware anchor for the expected manifest set.
 
-A generated record can describe information such as:
+The important relationship is:
+
+```text
+expected manifest identity
+      ↓
+expected manifest bytes
+      ↓
+validate
+      ↓
+consume those same bytes
+```
+
+This prevents a different manifest from inheriting trust merely because it later occupies the same pathname.
+
+See **[Manifests & Asset Inventory](Manifests-and-Asset-Inventory)**.
+
+---
+
+# 24. Server Assets
+
+Server Assets represents known server-visible resource relationships.
+
+It can associate:
 
 - hostname;
-- URL;
+- request path/URL;
 - local path;
-- expected size;
+- size;
 - SHA-256;
 - alias relationships;
-- provenance;
-- application association.
+- provenance.
 
-The Server Repeater depends on this structured state to resolve incoming requests.
-
----
-
-# 13. Discovered Assets Generation
-
-Discovered Assets preserve valid state learned through runtime discovery and recovery.
-
-This is necessary because not every useful asset can always be predicted in the original embedded inventory.
-
-Conceptually:
-
-```text
-Original inventory
-        +
-Recovered discovered state
-        ↓
-Current generated project state
-```
-
-The Creator should not discard a valid discovered asset merely because that asset was not part of the original embedded inventory.
+The Creator reconciles this state so the Repeater has an explicit route/resource map rather than exposing arbitrary repository files.
 
 ---
 
-# 14. Manifest Index Generation
+# 25. Discovered Inventory
 
-The Manifest Index acts as an integrity-aware reference point for the manifest set.
+Discovered Inventory preserves recovered model/package inventory that was not part of the original frozen application manifests.
 
-The Creator writes the expected generated manifest state so later tools can determine whether they are reading the intended files.
+This allows runtime discoveries to persist without rewriting the frozen inventory as though the new records had always been present.
 
-The index helps protect against:
-
-- stale manifests;
-- accidental edits;
-- unexpected replacements;
-- mismatched generated state.
-
-The exact index format is covered on **[Manifests & Asset Inventory](Manifests-and-Asset-Inventory)**.
+The Creator validates and carries this state forward when it remains compatible.
 
 ---
 
-# 15. Embedded Resources
+# 26. Discovered Assets
 
-The Creator includes some resources directly in the generated package.
+Discovered Assets preserves recovered support/static asset state and its integrity/provenance relationships.
 
-These are useful for:
+A discovered record is not automatically authoritative merely because it exists.
 
-- self-test;
-- local route testing;
-- controlled support behavior;
-- verifying that the local server path works without relying on a large external model.
-
-Examples include:
-
-```text
-/v1/downloader-test.txt
-/v1/brisque.xml
-```
-
-The Downloader test resource contains controlled test text used by the project to exercise expected serving/download behavior.
-
-Embedded resources should be generated by the Creator rather than manually recreated.
+The Creator must reconcile it with the physical repository and any required server-visible state.
 
 ---
 
-# 16. Why Embedded Test Resources Matter
+# 27. Error.txt Recovery Bridge
 
-An embedded test resource lets the project answer:
-
-```text
-Did the local route work?
-```
-
-without also depending on:
-
-```text
-Was a large upstream model available?
-```
-
-This separates two failure domains.
-
-For example:
-
-```text
-Embedded local test passes
-        +
-remote model download fails
-        =
-server path may be healthy
-while upstream retrieval is not
-```
-
-That distinction makes troubleshooting easier.
-
----
-
-# 17. Creator Self-Test
-
-The Creator performs self-test behavior before the generated package is considered complete.
-
-The self-test is intended to validate important assumptions such as:
-
-- generated files are syntactically valid;
-- embedded routes behave as expected;
-- Downloader logic handles test data correctly;
-- Verifier behavior matches the generated manifests;
-- expected invalid data is rejected;
-- generated programs remain mutually compatible.
-
-A self-test is not limited to proving that valid inputs succeed.
-
-It also checks whether invalid inputs fail correctly.
-
----
-
-# 18. Expected REJECTED Behavior
-
-Some self-test operations intentionally provide invalid content.
-
-The correct result is:
-
-```text
-Invalid test file
-       ↓
-Integrity check
-       ↓
-REJECTED
-       ↓
-Self-test PASS
-```
-
-Therefore:
-
-```text
-REJECTED
-```
-
-does not automatically mean the Creator failed.
-
-The surrounding self-test context determines whether rejection was expected.
-
-An expected rejection proves that the generated integrity logic did **not** accept data that should have been refused.
-
----
-
-# 19. Generated Artifact Validation
-
-A successful Creator run should validate more than the Creator source itself.
-
-The generated package matters.
-
-Important generated artifacts can include:
-
-- Downloader;
-- Verifier;
-- Repeater;
-- platform launchers;
-- manifests;
-- support resources;
-- certificate helpers.
-
-The Creator self-test helps ensure that these outputs remain compatible with the current build.
-
----
-
-# 20. Creator Reruns
-
-The Creator is designed to be rerun.
-
-A rerun may be needed when:
-
-- installing a new Creator release;
-- processing newly discovered resources;
-- repairing generated configuration;
-- migrating previous state;
-- regenerating helpers;
-- rebuilding the generated programs.
-
-A rerun should not require deleting the existing repository first.
-
-In normal operation:
-
-```text
-Existing valid files
-        ↓
-Creator rerun
-        ↓
-preserve compatible state
-        ↓
-generate current package
-```
-
----
-
-# 21. State Preservation
-
-One of the Creator's important jobs is preserving valid state that exists outside the original embedded inventory.
-
-This can include:
-
-- discovered assets;
-- recovered source information;
-- integrity metadata;
-- valid Server Assets entries;
-- recovery provenance.
-
-The goal is:
-
-```text
-new Creator release
-      ≠
-erase everything learned previously
-```
-
-A useful offline repository becomes more complete over time, so valid learned state should survive regeneration.
-
----
-
-# 22. Migration
-
-Migration refers to converting or carrying forward state from an earlier Creator-generated installation into the current generated format.
-
-Migration can be required when:
-
-- manifest structure changes;
-- generated fields change;
-- discovery records evolve;
-- server records gain new integrity information;
-- a later release introduces stronger reconciliation rules.
-
-The Creator should migrate only state that remains compatible and trustworthy.
-
----
-
-# 23. Reconciliation
-
-Migration and recovery can leave information originating from different times.
-
-Reconciliation ensures those records agree.
-
-Conceptually:
-
-```text
-Current embedded inventory
-        +
-Previous Server Assets
-        +
-Previous Discovered Assets
-        +
-Recovered runtime state
-        ↓
-Reconciliation
-        ↓
-Current consistent generated manifests
-```
-
-A record that exists in only one related manifest may indicate incomplete state and should not automatically be treated as a finished recovery.
-
----
-
-# 24. Recovery Integration
-
-The Creator is also part of the dynamic recovery workflow.
-
-When the Server Repeater encounters an unresolved approved request, it can write:
+The runtime recovery bridge is:
 
 ```text
 Topaz_Offline_Download_Creator_Error.txt
 ```
 
-On a later Creator run, the recovery system can process the unresolved information.
+The Repeater can record approved unresolved requests there.
 
-High-level flow:
+On a later Creator run:
 
 ```text
-Repeater
-   │
-   ▼
 Error.txt
-   │
-   ▼
-Creator rerun
-   │
-   ▼
-Recovery analysis
-   │
-   ▼
-Candidate asset retrieval
-   │
-   ▼
-Integrity / provenance
-   │
-   ▼
-Manifest updates
-   │
-   ▼
-Reconciliation
+   ↓
+classify request
+   ↓
+evaluate source
+   ↓
+recover when possible
+   ↓
+measure / validate
+   ↓
+update persistent state
+   ↓
+reconcile
 ```
 
 See **[Dynamic Recovery & Error Discovery](Dynamic-Recovery-and-Error-Discovery)**.
 
 ---
 
-# 25. Recovery Is Not Just File Retrieval
+# 28. Recovery Is More Than Downloading
 
-A Creator recovery should not be considered complete merely because bytes were downloaded.
+A recovered file is only part of the recovery operation.
 
-A complete recovery may require:
+A complete recovery can require:
 
-- a trusted or approved source;
-- a stable local identity;
+- acceptable request identity;
+- acceptable retrieval source;
+- safe installation path;
 - measured size;
-- SHA-256;
-- source provenance;
-- Discovered Assets update;
-- Server Assets update;
-- reconciliation between related records;
-- clearing the unresolved error state only after success.
+- measured or authoritative SHA-256;
+- provenance;
+- Discovered Inventory or Discovered Assets;
+- Server Assets where required;
+- Manifest Index update;
+- correct unresolved-report transition.
 
 Therefore:
 
 ```text
-download succeeded
-       ≠
-recovery fully committed
+bytes downloaded
+      ≠
+recovery complete
 ```
 
 ---
 
-# 26. Recovered Discovery Sources
+# 29. Found vs. Fixed
 
-The Creator can preserve where a recovered asset came from.
-
-This matters when a request originally appeared through one transport or alias but the trusted retrieval path used another source.
-
-For example:
+The Creator preserves the distinction:
 
 ```text
-Application-facing HTTP URL
-        │
-        ▼
-Known HTTPS twin
-        │
-        ▼
-HTTPS used for recovery
-        │
-        ▼
-Original request alias preserved
+Found
+≠
+Fixed
 ```
 
-The application can still be served through its expected local request identity without weakening recovery trust unnecessarily.
+A resource can be found without the related repository state being fully reconciled.
+
+An unresolved item should not be treated as fixed until the required state has been completed successfully.
 
 ---
 
-# 27. HTTP-to-HTTPS Recovery Preference
+# 30. Rerunnable Recovery
 
-When an approved HTTPS equivalent exists, the project can prefer HTTPS for recovery.
+Recovery is designed to survive interruption between state writes.
 
-This keeps two concepts separate:
-
-```text
-what URL the application originally requested
-```
-
-and:
+On rerun, the Creator must be able to:
 
 ```text
-what source the Creator trusted to retrieve the bytes
+inspect surviving state
+      ↓
+validate reusable parts
+      ↓
+repair missing relationships
+      ↓
+avoid duplicate records
+      ↓
+complete reconciliation
 ```
 
-That distinction is especially useful for legacy applications.
+This is important because a multi-file recovery update is not one atomic filesystem transaction.
 
 ---
 
-# 28. Partial-File Safety During Recovery
+# 31. Request Identity vs. Retrieval Source
 
-The Creator and generated Downloader must not accidentally construct a trusted final asset from incompatible partial sources.
+The application-facing request and the file-source URL do not always have to be identical.
 
-Unsafe conceptual behavior:
+The Creator can preserve:
 
 ```text
-partial bytes from old HTTP attempt
-        +
-remaining bytes from HTTPS attempt
-        ↓
-final file incorrectly treated as HTTPS-derived
+application-facing route
 ```
 
-A valid recovery path must preserve source boundaries.
+while recording:
 
-When provenance changes in a way that makes a partial unsafe to resume, the safer action is to replace or restart the transfer rather than mix origins.
+```text
+actual accepted retrieval source
+```
+
+This is especially useful for legacy resources where an exact HTTPS retrieval source differs from the URL used by the application.
+
+The mapping must remain explicit.
 
 ---
 
-# 29. Authoritative Integrity Data
+# 32. Provenance
 
-The Creator can embed or generate authoritative integrity information for known assets.
+For recovered state, useful provenance can include:
 
-Where available, this can include:
+- observed request URL;
+- actual retrieval URL;
+- protocol relationship;
+- local alias;
+- measured size;
+- measured SHA-256;
+- recovery classification.
 
-```text
-expected size
-expected SHA-256
-```
+A measured SHA-256 provides exact-byte evidence for the recovered file.
 
-The generated Downloader and Verifier use this information independently.
-
-The Creator therefore acts as the source of the integrity expectations, while:
-
-```text
-Downloader applies them during acquisition
-Verifier applies them during independent validation
-```
+It should not be described as a preexisting publisher-authoritative digest unless it actually was one.
 
 ---
 
-# 30. ZIP Validation Policy
+# 33. Migration
 
-Some resources are ZIP archives.
+A Creator rerun can carry valid state forward from an older generated installation.
 
-When authoritative SHA-256 exists, the hash is the stronger integrity authority.
+Migration may be required when:
 
-Therefore:
+- schemas change;
+- generated fields change;
+- recovery records evolve;
+- integrity metadata becomes stronger;
+- route/state relationships change.
+
+The goal is:
 
 ```text
-authoritative SHA-256 present
-        ↓
-cryptographic hash is primary validation
+preserve valid learned state
++
+apply current rules
+=
+current consistent state
 ```
 
-ZIP content inspection is mainly useful where no authoritative hash exists.
-
-This avoids redundant scanning of large archives when stronger integrity metadata is already available.
+Migration is not blind copying.
 
 ---
 
-# 31. Supplemental Assets
+# 34. Reconciliation
 
-The Creator can carry supplemental resources that are not necessarily discovered through ordinary application traffic.
-
-Examples can include support archives or runtime packages required by particular application/model families.
-
-Such assets should be represented with the strongest available integrity metadata.
-
-Where an authoritative SHA-256 is known, that value should be preserved in the generated inventory.
-
----
-
-# 32. Missing Known Resources
-
-A Creator run can generate the expected inventory even if a physical repository file is not yet present.
-
-The Creator describes what should exist.
-
-The Downloader then attempts to acquire it.
+Reconciliation resolves state that may have been produced at different times.
 
 Conceptually:
+
+```text
+current frozen inventory
+        +
+previous valid Server Assets
+        +
+previous valid discovered state
+        +
+current repository
+        ↓
+reconciliation
+        ↓
+current coherent manifests
+```
+
+A record appearing on only one required side can indicate incomplete state.
+
+---
+
+# 35. Existing Physical Repository
+
+Rerunning the Creator from `<ProjectRoot>` does not require deleting the existing `TopazServer/Mirror/` physical repository.
+
+The intended model is:
+
+```text
+existing repository
+      ↓
+Creator validates/reconciles metadata
+      ↓
+new generated package
+      ↓
+Downloader keeps valid files
+      ↓
+only missing/invalid/newly selected assets require work
+```
+
+This is essential for a large preserved repository.
+
+---
+
+# 36. Missing Physical Resources
+
+The Creator can know that a file belongs in the active repository even when the physical file is absent.
+
+Responsibility remains separated:
 
 ```text
 Creator:
-"this asset belongs in the repository"
+defines expected state
 
 Downloader:
-"obtain or repair it"
+obtains / repairs physical state
 
 Verifier:
-"confirm the final repository matches"
+confirms final state
 ```
 
-This separation prevents the Creator from being responsible for every large asset transfer.
+The Creator does not need to transfer every normal model asset itself.
 
 ---
 
-# 33. Reports Generated or Referenced by the Creator
+# 37. Supplemental Inventory
 
-The project can produce reports describing repository and recovery state.
+The Creator also carries supplemental package inventories associated with particular application/model families.
 
-Examples include:
+Current examples include:
 
-- error/discovery reports;
-- repair reports;
-- SHA-256 repair data;
-- manifest summaries;
-- generated inventory summaries.
+- Video AI 7.1.5 extra packages;
+- Video 1.6.1 extra packages;
+- Starlight 2.5 supplemental package state.
 
-Exact filenames may vary by release and role.
-
-Reports should be treated as diagnostic or workflow artifacts, not as substitutes for the manifests themselves.
+These records are included in the inventory and integrity model rather than being treated as arbitrary extra downloads.
 
 ---
 
-# 34. Error Report Handling
+# 38. ZIP Validation Policy
 
-The recovery error file is:
+Where authoritative SHA-256 exists:
 
 ```text
-Topaz_Offline_Download_Creator_Error.txt
+authoritative SHA-256
+=
+primary expected byte-identity check
 ```
 
-The Creator may read this file during recovery processing.
+Deep ZIP validation is mainly useful where no authoritative digest exists.
 
-Important rule:
-
-> Do not manually delete or mark an unresolved item fixed before the Creator has successfully completed the corresponding recovery and reconciliation work.
-
-An unresolved request should remain visible until the project can establish a consistent result.
+This avoids repeatedly scanning large archives when a stronger expected-byte check already exists.
 
 ---
 
-# 35. Creator Output Messages
+# 39. Embedded Local Resources
 
-The Creator output is intended to make generation state visible.
+The Creator generates controlled local support/test resources.
 
-Depending on the current build, the console can report areas such as:
-
-- generated programs;
-- embedded resources;
-- manifest/database validation;
-- expected rejection tests;
-- self-test results;
-- recovery activity;
-- migration activity;
-- final pass/fail state.
-
-The exact wording can evolve between releases.
-
-The important distinction is between:
+Examples include routes such as:
 
 ```text
-normal informational output
+/v1/downloader-test.txt
+/v1/brisque.xml
 ```
 
-and:
+These resources allow local routing and Downloader/Repeater behavior to be tested without depending on a large upstream model.
 
-```text
-final unresolved failure
-```
+They should be regenerated by the Creator rather than manually recreated.
 
 ---
 
-# 36. What Counts as a Successful Creator Run
+# 40. Platform Helpers
 
-A successful Creator run should end with a coherent generated package.
-
-At minimum, you should be able to establish that:
-
-- the generated programs exist;
-- required manifests were written;
-- embedded resources were produced;
-- self-test completed successfully;
-- expected invalid test inputs were rejected;
-- no unresolved generation failure remains.
-
-After that, the repository still needs the Downloader and Verifier stages.
-
-Creator success alone does **not** mean the entire model repository is complete.
-
----
-
-# 37. Creator Success vs. Repository Success
-
-These are different states.
+The Creator generates platform-specific integration for:
 
 ```text
-Creator PASS
+Windows
+Linux
+macOS
 ```
 
-means:
+The main interactive launchers are generated beneath:
 
 ```text
-the project package was generated successfully
+TopazServer/Config/
 ```
 
-It does not necessarily mean:
+and currently follow the release-version naming pattern:
 
 ```text
-every required model file already exists
+Topaz_Offline_Download_Creator_7.0.3.bat
+Topaz_Offline_Download_Creator_7.0.3.sh
+Topaz_Offline_Download_Creator_7.0.3.command
 ```
 
-The complete process is:
+Additional certificate install/remove helpers are generated in the appropriate `TopazServer/`, `Certs/`, and `Client-CA/` locations.
 
-```text
-Creator PASS
-     ↓
-Downloader completes
-     ↓
-Verifier PASS
-     ↓
-Repository ready
-```
+Platform integration can include:
 
----
-
-# 38. Generated Platform Helpers
-
-The Creator generates platform-specific helpers so OS-specific operations do not have to be hard-coded into the user's manual setup process.
-
-These can include helpers for:
-
-- Windows;
-- Linux;
-- macOS.
-
-Platform helpers can coordinate:
-
-- certificate preflight;
-- certificate installation;
-- certificate removal;
-- network/hosts setup;
-- server startup.
-
----
-
-# 39. Windows Helpers
-
-Windows helpers can use:
-
-- batch files;
-- PowerShell;
-- UAC elevation where required.
-
-A Windows launcher should be run by Windows, not passed to Python.
-
-Example:
-
-```powershell
-.\Topaz_Offline_Download_Creator_Server_Repeater.bat
-```
-
-The exact generated filename can vary by release.
-
----
-
-# 40. Linux Helpers
-
-Linux helpers can perform system-specific actions such as:
-
-- trust-store installation;
-- host setup;
-- controlled privilege elevation;
-- launching the Repeater.
-
-The expected privilege model is:
-
-```text
-normal user operation
-        +
-sudo only when a system-level change requires it
-```
-
-The entire server should not need to run permanently as root.
-
----
-
-# 41. macOS Helpers
-
-macOS helpers can coordinate:
-
-- local certificate handling;
-- system trust authorization;
+- launchers;
+- certificate installation helpers;
+- certificate removal helpers;
 - hosts/network setup;
-- Repeater startup.
+- privilege/elevation handling.
 
-Generated `.command` files may be used where appropriate.
+The core repository semantics remain shared while system integration differs by platform.
 
 ---
 
-# 42. Certificate Generation Relationship
+# 41. Certificate Support Generation
 
-The Creator generates the supporting server/certificate logic, while the actual active certificate lifecycle is tied to server operation.
-
-Conceptually:
+The current local HTTPS architecture uses:
 
 ```text
-Creator
-   ↓
-generates certificate-capable Repeater/helpers
-   ↓
-Server startup
-   ↓
-check current certificate
-   ↓
-generate/rotate when required
+Topaz Offline Root CA
+        ↓
+CA-signed server certificate
 ```
 
-This avoids treating the Creator run itself as the only point where certificate state can be maintained.
+The Creator-generated environment supports:
+
+- public Root CA distribution/install helpers;
+- server-side private key protection;
+- local trust checks;
+- short Root CA lifetime;
+- rotating server-leaf certificate;
+- authenticated removal helpers.
+
+The Root CA is valid for up to approximately four hours.
+
+The server certificate rotates approximately every 30 minutes.
 
 See **[Certificates & Local HTTPS](Certificates-and-Local-HTTPS)**.
 
 ---
 
-# 43. Certificate Rotation
+# 42. Private Key Boundary
 
-The server uses short-lived local certificate behavior rather than assuming one permanent certificate will remain valid indefinitely.
+Client/trust installation helpers should contain only the public Root CA material required for trust.
 
-The runtime logic can:
-
-- check whether the current certificate is still valid;
-- generate a replacement when required;
-- offer installation;
-- verify local trust state.
-
-The Creator must generate Repeater/helper code that understands the current certificate policy.
-
----
-
-# 44. Route Ownership Generation
-
-The Creator embeds the current server route definitions into the generated Repeater.
-
-Routes may differ by:
-
-- HTTP vs. HTTPS;
-- hostname;
-- application generation;
-- embedded local resource;
-- model path;
-- alias.
-
-A route intended to be HTTPS-only should remain owned by the HTTPS path.
-
-Generation should not accidentally collapse distinct routes into one generic handler.
-
----
-
-# 45. SNI-Aware Server Generation
-
-The generated Repeater must preserve the relationship between an incoming TLS connection and the requested hostname.
-
-The Creator therefore generates the current SNI-aware server implementation.
-
-This is important because one local server can answer several Topaz hostnames.
+The Root CA private key remains server-side.
 
 Conceptually:
 
 ```text
-TLS connection A → models.topazlabs.com
-TLS connection B → image-models.topazlabs.com
+client helper
+=
+public CA only
 ```
 
-Each connection must retain its own hostname context.
-
----
-
-# 46. Local Test Routes
-
-The Creator can generate local test routes so critical server behavior can be tested without relying entirely on live Topaz infrastructure.
-
-These routes can validate:
-
-- local HTTP/HTTPS serving;
-- route ownership;
-- Downloader behavior;
-- rejection behavior;
-- certificate handling.
-
-Local test resources are intentionally small so they can be exercised quickly.
-
----
-
-# 47. Rerunning After a Clean Installation
-
-Once the project is installed and verified, rerunning the Creator should be a controlled maintenance operation.
-
-Recommended sequence:
+not:
 
 ```text
-Known-good repository
-      ↓
-Back up if desired
-      ↓
-Run current Creator
-      ↓
-Review migration/recovery output
-      ↓
-Run Downloader
-      ↓
-Run Verifier
-      ↓
-Retest Repeater
+client helper
+=
+CA private key
 ```
 
-Do not delete the repository merely because the Creator is being rerun.
+This boundary is checked by the generated package validation.
 
 ---
 
-# 48. Rerunning After Discovery
+# 43. Generated Launcher
 
-If `Topaz_Offline_Download_Creator_Error.txt` contains a newly discovered approved request:
+The Creator generates the platform launcher used to enter the normal download/verify/setup/server flow.
+
+Current launcher location:
 
 ```text
-Stop normal offline test
-      ↓
-Restore Internet access if required
-      ↓
-Run Creator
-      ↓
-Recovery process
-      ↓
-Run Downloader if required
-      ↓
-Run Verifier
-      ↓
-Restart Repeater
-      ↓
-Retest application
+TopazServer/Config/
 ```
 
-This is the intended dynamic-expansion workflow.
-
----
-
-# 49. Rerunning After a Creator Upgrade
-
-When moving from one stable Creator release to another:
-
-1. preserve the existing repository;
-2. keep the previous release until the new release is validated;
-3. run the new Creator;
-4. review its migration and self-test result;
-5. run the new generated Downloader;
-6. run the new generated Verifier;
-7. start the new generated Repeater;
-8. confirm application compatibility.
-
-This makes the upgrade reversible if a problem is discovered.
-
----
-
-# 50. Do Not Manually Edit Generated Python Unless Developing
-
-For normal users, generated Python files should be treated as build artifacts.
-
-Avoid editing:
+Current release-version filenames are:
 
 ```text
-Topaz_Offline_Download_Creator_Downloader.py
-Topaz_Offline_Download_Creator_SHA256_Verifier.py
-Topaz_Offline_Download_Creator_Server_Repeater.py
+Topaz_Offline_Download_Creator_7.0.3.bat
+Topaz_Offline_Download_Creator_7.0.3.sh
+Topaz_Offline_Download_Creator_7.0.3.command
 ```
 
-because the next Creator run will regenerate them.
+The launcher coordinates work such as:
 
-If a code change is required, it should normally be made in the Creator source or its embedded generation templates so the complete generated package remains reproducible.
+```text
+generated-program validation
+        ↓
+Downloader / repair handling
+        ↓
+Verifier
+        ↓
+Local HTTPS Setup
+        ↓
+Network / Hosts Setup
+        ↓
+Repeater Server
+```
+
+Use the launcher produced by the current Creator instead of a copied helper from another release.
 
 ---
 
-# 51. Do Not Manually Edit Manifests During Normal Use
+# 44. Creator Output
 
-Manual JSON edits can create inconsistencies between:
+A normal Creator run can display:
 
-- Server Assets;
-- Discovered Assets;
-- Manifest Index;
-- physical repository files;
-- expected hashes;
-- recovery state.
+- loaded inventory groups;
+- file counts and known sizes;
+- logical/physical inventory totals;
+- approved host alias totals;
+- collision-report location;
+- generated program paths;
+- generated launcher path;
+- installation selection;
+- selected known size;
+- recovery results;
+- validation failures.
 
-For ordinary operation, use:
+The exact presentation can evolve without changing the underlying architecture.
+
+---
+
+# 45. Collision Reporting
+
+Logical routes can converge on local destinations.
+
+The Creator generates a destination-collision report so these relationships can be audited instead of silently flattening URL identity.
+
+Current report location:
+
+```text
+TopazServer/Config/
+Topaz_Offline_Download_Creator_Destination_Collisions.txt
+```
+
+Creator console output can use a shorter display form, but the generated report retains the full filename above.
+
+The report is an audit artifact.
+
+It does not itself authorize deduplication, route ownership, or expected file integrity.
+
+---
+
+# 46. Self-Test
+
+The Creator contains a consolidated developer/release self-test.
+
+It exercises major categories such as:
+
+```text
+Manifest / Database
+Route Ownership
+HTTP / Range Behavior
+Recovery
+Embedded Assets
+Server Assets
+Generated Programs
+Certificate Code
+Determinism
+```
+
+The self-test is a deeper release-validation mode and is not required for every ordinary user regeneration.
+
+See **[Testing & Self-Test](Testing-and-Self-Test)**.
+
+---
+
+# 47. Expected Rejection
+
+Some self-test cases intentionally provide invalid state.
+
+Correct behavior can be:
+
+```text
+invalid test input
+      ↓
+REJECTED
+      ↓
+self-test PASS
+```
+
+The important question is whether the rejection was expected by that test.
+
+A rejection is not automatically a Creator failure.
+
+---
+
+# 48. Generated Artifact Validation
+
+Creator source validity alone is not enough because the Creator emits executable programs.
+
+Release validation checks the generated package as well.
+
+Important generated artifacts include:
+
+- Downloader;
+- Verifier;
+- Repeater;
+- launchers;
+- manifests;
+- embedded resources;
+- certificate helpers.
+
+A change in Creator templates can affect generated behavior even when the surrounding Creator runtime logic is unchanged.
+
+---
+
+# 49. Deterministic Generation
+
+Equivalent project state should produce semantically equivalent generated output.
+
+Determinism helps distinguish:
+
+```text
+intentional change
+```
+
+from:
+
+```text
+unexpected generated drift
+```
+
+It is particularly useful when comparing release candidates and proving that a source cleanup did not alter generated runtime behavior.
+
+---
+
+# 50. What a Successful Creator Run Means
+
+A successful normal Creator run establishes that a coherent current package was generated and its required generation checks completed.
+
+It does **not** establish that:
+
+```text
+every selected physical file is already present
+```
+
+The complete user workflow remains:
 
 ```text
 Creator
-+
+   ↓
 Downloader
-+
+   ↓
 Verifier
-+
-Recovery workflow
+   ↓
+Repeater / application test
 ```
 
-rather than manually patching manifest content.
-
 ---
 
-# 52. Developer Changes Belong in the Creator
+# 51. Creator Success vs. Repository Success
 
-The Creator is the authoritative development source for generated program behavior.
-
-If a developer changes:
-
-- Downloader logic;
-- Verifier logic;
-- Repeater logic;
-- route behavior;
-- platform helpers;
-- embedded files;
-
-the corresponding change should be made in the Creator generation source so the output remains reproducible.
-
-Editing only the generated artifact can create a one-off result that disappears on the next regeneration.
-
----
-
-# 53. Generated Artifact Reproducibility
-
-A strong release property is:
+These are different milestones.
 
 ```text
-same Creator source
-+
-same intended preserved state
+Creator success
+=
+current project state generated/reconciled
+```
+
+```text
+Downloader complete
+=
+required physical acquisition/repair completed
+```
+
+```text
+Verifier PASS
+=
+selected repository independently validates
+```
+
+```text
+server test PASS
+=
+local serving behavior validated
+```
+
+Do not use one result as a substitute for the others.
+
+---
+
+# 52. When to Rerun the Creator
+
+Rerun the Creator when:
+
+- installing the project initially;
+- upgrading the Creator;
+- changing the application/version selection;
+- processing approved Error.txt recovery;
+- regenerating missing project files;
+- migrating/reconciling older state;
+- recovering from generated-package damage.
+
+A rerun should normally preserve valid physical and learned state.
+
+---
+
+# 53. Changing the Installation Profile
+
+To add or remove an optional application/version group:
+
+```text
+rerun Creator
+      ↓
+choose new install profile
+      ↓
+save / validate profile
+      ↓
+generate/reconcile
+      ↓
+run Downloader
+      ↓
+run Verifier
+```
+
+Removing an application from the selected profile does not inherently require deleting its already-preserved physical files.
+
+---
+
+# 54. Upgrade Workflow
+
+A safe project upgrade is:
+
+```text
+verify old repository
+      ↓
+create backup
+      ↓
+run current Creator
+      ↓
+select desired profile
+      ↓
+migrate/reconcile preserved state
+      ↓
+run current Downloader
+      ↓
+run current Verifier
+      ↓
+restart current Repeater
+      ↓
+retest applications
+```
+
+Do not discard old known-good state until the new generated environment has been validated.
+
+---
+
+# 55. Backup Point
+
+The preferred repository backup point is not merely the end of Creator generation.
+
+Use:
+
+```text
+Downloader complete
         ↓
-same generated program logic
+Verifier PASS
+        ↓
+server test PASS
+        ↓
+no unresolved recovery state
+        ↓
+backup
 ```
 
-Generated artifact comparisons are useful during release validation because they can reveal:
-
-- accidental source changes;
-- stale templates;
-- duplicate function definitions;
-- unexpected output drift.
-
-This is primarily a developer/release-engineering concern, but it explains why the Creator owns the generated tools.
+Preserve the Creator and generated metadata together with the physical repository.
 
 ---
 
-# 54. Safe Cleanup vs. Functional Change
+# 56. Avoid Manual Manifest Editing
 
-During development, not every source change should alter generated behavior.
+Normal users should not repair project state by manually editing:
 
-For example:
+- expected SHA-256;
+- discovered records;
+- Server Assets;
+- Manifest Index;
+- install-selection state.
+
+Manual edits can create state that appears plausible but no longer satisfies the project's integrity relationships.
+
+Rerun the Creator and allow migration/reconciliation to perform the supported repair path.
+
+---
+
+# 57. Creator Failure Handling
+
+If generation fails:
+
+1. preserve the console output;
+2. preserve the existing repository;
+3. preserve current manifests/recovery state;
+4. do not delete Error.txt merely to clear the message;
+5. do not mix in generated files from another release;
+6. resolve the reported problem;
+7. rerun the Creator.
+
+A failed generation should remain visible rather than being converted into a false-success state.
+
+---
+
+# 58. User Interruption
+
+If the user intentionally interrupts an interactive Creator operation, the operation should stop rather than silently continue into a fallback flow.
+
+The project uses the conventional interrupted-process result:
 
 ```text
-remove dead Creator-only helper
+130
 ```
 
-can be a safe cleanup if:
+for relevant user-cancel paths.
 
-- nothing references it;
-- generated output remains unchanged;
-- active migration/recovery logic is preserved.
-
-By contrast:
-
-```text
-change recovery commit behavior
-```
-
-is a functional change and requires targeted regression testing.
-
-Detailed release-engineering history belongs on **[Developer / Engineering Notes](Developer-and-Engineering-Notes)**.
+The install-selection prompt also treats lack of interactive input as a distinct failure rather than guessing a new profile.
 
 ---
 
-# 55. Creator Self-Test and Release Confidence
+# 59. Creator Responsibility Summary
 
-A Creator should not be considered release-ready based solely on:
-
-```text
-Python compiled successfully
-```
-
-Release confidence comes from multiple layers:
-
-```text
-source compiles
-      ↓
-generated artifacts created
-      ↓
-generated artifacts compile
-      ↓
-targeted integrity tests pass
-      ↓
-self-test passes
-      ↓
-full repository workflow passes
-```
-
-This layered approach helps prevent a syntactically valid Creator from generating a broken runtime package.
-
----
-
-# 56. Stable Release Identity
-
-Build 262 is the current stable baseline. Normal operation is described in terms of stable system behavior rather than internal development-test numbers.
-
-Detailed release-candidate history, defect investigations, and source-review notes are available on **[Developer / Engineering Notes](Developer-and-Engineering-Notes)**.
-
----
-
-# 57. Troubleshooting Creator Startup
-
-## Python command not found
-
-Windows:
-
-```powershell
-py --version
-```
-
-or:
-
-```powershell
-python --version
-```
-
-Linux/macOS:
-
-```bash
-python3 --version
-```
-
-If none of these commands works, Python must be installed or corrected before the Creator can run.
-
----
-
-## PowerShell says the Creator name is not recognized
-
-Use Python explicitly and quote the path:
-
-```powershell
-py ".\Topaz_Offline_Download_Creator-7.0.3(262).py"
-```
-
----
-
-## Creator stops during generation
-
-Preserve the full console output.
-
-Do not immediately delete the partially generated configuration.
-
-The error may reveal:
-
-- permission problems;
-- invalid path state;
-- malformed preserved data;
-- recovery inconsistency;
-- missing dependency;
-- generated-file failure.
-
-See **[Troubleshooting](Troubleshooting)**.
-
----
-
-# 58. Troubleshooting a Failed Self-Test
-
-If the Creator self-test fails:
-
-1. identify which test failed;
-2. distinguish expected `REJECTED` behavior from an actual failure;
-3. preserve console output;
-4. do not assume the generated package is safe to use;
-5. correct the underlying issue before proceeding to normal repository operation.
-
-A self-test failure should not be bypassed merely because the generated Python files appear to exist.
-
----
-
-# 59. Troubleshooting Migration
-
-If an upgrade fails during migration or reconciliation:
-
-- do not delete the old manifests immediately;
-- preserve the previous known-good Creator;
-- preserve the previous repository;
-- preserve the error output;
-- avoid manually marking recovered state fixed;
-- compare the relevant Server Assets and Discovered Assets state.
-
-Migration defects are state-consistency problems and should be treated carefully.
-
----
-
-# 60. Troubleshooting Recovery
-
-If the Creator cannot recover an unknown resource, possible causes include:
-
-- the upstream asset no longer exists;
-- the observed URL is no longer valid;
-- redirect behavior changed;
-- no acceptable HTTPS source exists;
-- the retrieved bytes fail validation;
-- the recovered record cannot be reconciled;
-- the request is outside the approved recovery scope.
-
-The error should remain unresolved until the recovery can be completed correctly.
-
----
-
-# 61. Creator Maintenance Checklist
-
-When maintaining a long-lived installation:
-
-- [ ] Keep the current stable Creator source.
-- [ ] Keep a backup of the last known-good repository.
-- [ ] Regenerate tools with the current Creator rather than mixing versions.
-- [ ] Preserve discovered/recovered state.
-- [ ] Run the Downloader after relevant Creator changes.
-- [ ] Run the Verifier after regeneration, recovery, or repair.
-- [ ] Retest the Repeater after server/certificate changes.
-- [ ] Preserve unresolved Error.txt entries.
-- [ ] Avoid manual manifest edits during normal use.
-
----
-
-# 62. Creator Release Checklist
-
-For a new Creator release, the release process should establish that:
-
-- [ ] Creator source compiles.
-- [ ] Generated Downloader compiles.
-- [ ] Generated Verifier compiles.
-- [ ] Generated Repeater compiles.
-- [ ] Required platform helpers are generated.
-- [ ] Embedded resources are correct.
-- [ ] Manifest generation succeeds.
-- [ ] Migration/reconciliation tests pass.
-- [ ] Recovery tests pass.
-- [ ] Expected invalid inputs are rejected.
-- [ ] Creator self-test passes.
-- [ ] Downloader validation passes.
-- [ ] Verifier validation passes.
-- [ ] Repeater route/TLS tests pass.
-- [ ] Full generated artifact set is internally consistent.
-
----
-
-# 63. Creator Responsibility Summary
-
-| Area | Creator Responsibility |
+| Area | Creator responsibility |
 | --- | --- |
-| **Downloader** | Generate the current download/repair program |
-| **Verifier** | Generate the current independent integrity verifier |
-| **Repeater** | Generate the current local HTTP/HTTPS server |
-| **Manifest Index** | Generate the integrity-aware manifest reference state |
+| **Directory Layout** | Generate/manage runtime state beneath `<ProjectRoot>/TopazServer/` |
+| **Frozen Inventory** | Validate the complete preserved reference inventory |
+| **Install Selection** | Collect, validate, save, and resolve active requirements |
+| **Downloader** | Generate the current acquisition/repair program |
+| **Verifier** | Generate the matching independent integrity verifier |
+| **Repeater** | Generate the current local serving runtime |
+| **Manifest Index** | Generate the integrity-aware manifest anchor |
 | **Server Assets** | Generate/reconcile server-visible asset state |
-| **Discovered Assets** | Preserve/reconcile trusted discovered state |
-| **Embedded Assets** | Install controlled local support/test resources |
-| **Platform Helpers** | Generate Windows/Linux/macOS launch support |
-| **Certificates** | Generate the logic/helpers used by the runtime certificate lifecycle |
-| **Recovery** | Process unresolved approved requests and preserve provenance |
-| **Migration** | Carry valid state forward between releases |
-| **Self-Test** | Validate critical generated behavior before normal use |
+| **Discovered Inventory** | Preserve/reconcile recovered model/package inventory |
+| **Discovered Assets** | Preserve/reconcile recovered support/static state |
+| **Recovery** | Process approved unresolved runtime observations |
+| **Migration** | Carry trustworthy previous state into the current format |
+| **Embedded Resources** | Generate controlled local support/test resources |
+| **Platform Helpers** | Generate Windows/Linux/macOS integration |
+| **Certificate Helpers** | Generate current local TLS trust/cleanup support |
+| **Self-Test** | Exercise important generated behaviors for release validation |
 
 ---
 
-# 64. Creator in One Diagram
+# 60. Where to Go Next
 
-```text
-                           ┌──────────────────────────┐
-                           │      Creator Source      │
-                           └────────────┬─────────────┘
-                                        │
-                   ┌────────────────────┼────────────────────┐
-                   │                    │                    │
-                   ▼                    ▼                    ▼
-          ┌────────────────┐   ┌────────────────┐   ┌────────────────┐
-          │ Embedded Known │   │ Previous Valid │   │ Recovery/Error │
-          │   Inventory    │   │     State      │   │     State      │
-          └───────┬────────┘   └───────┬────────┘   └───────┬────────┘
-                  │                    │                    │
-                  └────────────────────┼────────────────────┘
-                                       ▼
-                              ┌──────────────────┐
-                              │ Reconcile/Migrate│
-                              └────────┬─────────┘
-                                       │
-                                       ▼
-                         ┌──────────────────────────┐
-                         │ Generate Current Package │
-                         └────────────┬─────────────┘
-                                      │
-          ┌───────────────────────────┼───────────────────────────┐
-          │                           │                           │
-          ▼                           ▼                           ▼
- ┌────────────────┐          ┌────────────────┐          ┌────────────────┐
- │   Downloader   │          │    Verifier    │          │    Repeater    │
- └────────────────┘          └────────────────┘          └────────────────┘
-          │                           │                           │
-          └───────────────────────────┼───────────────────────────┘
-                                      ▼
-                           ┌────────────────────┐
-                           │ Manifests / Helpers│
-                           └─────────┬──────────┘
-                                     │
-                                     ▼
-                              ┌─────────────┐
-                              │  Self-Test  │
-                              └──────┬──────┘
-                                     │
-                                     ▼
-                              Generated PASS
-```
-
----
-
-# 65. Where to Go Next
-
-The next page documents the generated program that builds and repairs the physical repository:
+The next page documents the generated program responsible for physical repository acquisition and repair:
 
 **[6. Downloader](Downloader)**
 
 Related pages:
 
 - **[Architecture / How It Works](Architecture-and-How-It-Works)**
-- **[Installation & Quick Start](Installation-and-Quick-Start)**
+- **[Supported Applications & Versions](Supported-Applications-and-Versions)**
+- **[Downloader](Downloader)**
 - **[SHA-256 Verifier](SHA-256-Verifier)**
-- **[HTTPS Server / Repeater](HTTPS-Server-and-Repeater)**
-- **[Certificates & Local HTTPS](Certificates-and-Local-HTTPS)**
 - **[Manifests & Asset Inventory](Manifests-and-Asset-Inventory)**
 - **[Dynamic Recovery & Error Discovery](Dynamic-Recovery-and-Error-Discovery)**
 - **[Testing & Self-Test](Testing-and-Self-Test)**
