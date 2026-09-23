@@ -1,272 +1,195 @@
 # Developer / Engineering Notes
 
-> This page documents the engineering methodology, internal release-candidate history, design invariants, defect classes, and review practices behind the **Topaz Offline Download Server**.
+> This page documents the engineering methodology, design invariants, important defect classes, review practices, and maintenance rules behind the **Topaz Offline Download Server**.
 
-This is the most development-focused page in the wiki. It intentionally goes deeper than the normal user documentation and includes internal test-series context that is not needed for ordinary installation or operation.
+This is the most development-focused page in the wiki. It concentrates on why the architecture is built the way it is rather than repeating normal operating instructions.
 
 ---
 
-# 1. Current Engineering Baseline
+# 1. Current Implementation
 
 ```text
-Topaz Offline Download Creator
-Version: 7.0.3
-Build:   262
+Topaz Offline Download Creator 7.0.3
+Build 262
 ```
 
-The stable public release identifier is:
-
-```text
-Topaz Offline Download Creator 7.0.3 (262)
-```
-
-Internal development labels such as:
-
-```text
-test20
-test21
-...
-test28
-```
-
-are engineering checkpoints, not public version numbers.
+The Creator and its generated programs, manifests, launchers, and support files are intended to operate as one coordinated release set.
 
 ---
 
 # 2. Engineering Goal
 
-The project is not merely a downloader.
+The project is not simply a downloader or local web server.
 
-It is a coordinated system that must preserve:
+It coordinates:
 
 ```text
 asset identity
 +
-file integrity
+physical file integrity
 +
 manifest consistency
 +
+recovery state
++
 provenance
++
+filesystem safety
 +
 route ownership
 +
-local HTTPS behavior
+local HTTPS
 +
-cross-platform portability
+cross-platform behavior
 ```
 
-The engineering standard is therefore higher than:
+A successful transfer or apparently working application is therefore not enough to establish that the complete system is correct.
+
+---
+
+# 3. Conservative Change Policy
+
+Once a release candidate is functioning correctly, working code should not be changed without a concrete reason.
+
+A proposed functional change should answer:
 
 ```text
-"the file downloaded"
+What exact defect exists?
+
+Can it be reproduced or established from source?
+
+What trust boundary is affected?
+
+What is the smallest correct fix?
+
+What neighboring behavior must remain unchanged?
+```
+
+Style preferences, speculative hardening, or the possibility of reorganizing working code are not automatically release-blocking reasons to edit it.
+
+---
+
+# 4. Narrow-Fix Workflow
+
+The preferred engineering sequence is:
+
+```text
+concrete finding
+      ↓
+source analysis
+      ↓
+safe reproduction
+      ↓
+narrow correction
+      ↓
+targeted regression
+      ↓
+control tests
+      ↓
+neighboring tests
+      ↓
+full self-test
+      ↓
+generated-artifact comparison
+```
+
+This reduces the chance that a fix to one trust boundary creates an unrelated regression elsewhere.
+
+---
+
+# 5. Generated Code Is First-Class Code
+
+The Creator emits significant executable behavior.
+
+Important generated artifacts include:
+
+```text
+Downloader
+SHA-256 Verifier
+Server Repeater
+platform launchers
+certificate helpers
+manifests
+support resources
+```
+
+Therefore:
+
+```text
+Creator compiles
+      ≠
+generated package is correct
+```
+
+Generated programs must be reviewed and tested directly.
+
+---
+
+# 6. Creator Runtime vs. Generated Source
+
+A function appearing in the Creator can be:
+
+```text
+code executed by the Creator
 ```
 
 or:
 
 ```text
-"the application appears to work"
+text embedded into a generated program
 ```
 
-A change is evaluated against the complete trust model.
+These are different namespaces.
+
+Two similarly named definitions in Creator source do not automatically represent duplicate live functions.
+
+Before removing an apparent duplicate, determine:
+
+1. where each definition executes;
+2. whether one belongs to a generated source template;
+3. whether either is referenced indirectly;
+4. whether generated output changes after removal.
 
 ---
 
-# 3. Release Engineering Principle
+# 7. Artifact Comparison
 
-The project uses a conservative release-candidate rule:
+Generated-artifact comparison is one of the most useful tools for narrow source changes.
 
-> **Do not change working release-candidate code unless a concrete functional, security, integrity, availability, or portability defect has been established.**
-
-This rule exists to prevent late-stage churn.
-
-A proposed change should answer:
+It helps answer:
 
 ```text
-What actual defect exists?
-How can it be reproduced or established from source?
-What is the smallest correct fix?
-What neighboring behavior must remain unchanged?
+Did the source change alter runtime behavior?
 ```
 
-Style-only refactors, speculative hardening, and unnecessary cleanup are not treated as release blockers.
+This is especially valuable after:
+
+* dead-code removal;
+* equivalent source cleanup;
+* comment edits inside templates;
+* formatting changes;
+* generated-definition cleanup;
+* help/output changes.
+
+A source-only diff does not always reveal the complete runtime impact.
 
 ---
 
-# 4. Narrow-Fix Policy
+# 8. Core Engineering Invariants
 
-The preferred sequence is:
-
-```text
-concrete finding
-      ↓
-reproduce / establish
-      ↓
-narrow source change
-      ↓
-targeted regression test
-      ↓
-neighboring control tests
-      ↓
-full self-test
-      ↓
-artifact comparison
-```
-
-This is intentionally different from broad refactoring during a release candidate.
-
----
-
-# 5. Build 261 to Build 262
-
-Build 261 established the mature cross-platform architecture.
-
-Build 262 primarily hardened that architecture against:
-
-- manifest TOCTOU;
-- inconsistent recovery commits;
-- false `Fixed` state;
-- unsafe partial-file provenance;
-- HTTP→HTTPS recovery ambiguity;
-- stale or redundant generated definitions;
-- source cleanup issues that could obscure the active implementation.
-
-Conceptually:
+Several rules repeatedly guide design decisions.
 
 ```text
-Build 261:
-feature-complete mature baseline
-
-Build 262:
-state-integrity and recovery-hardening release
-```
-
----
-
-# 6. Matched Generated Release Set
-
-The Creator generates a coordinated release set:
-
-```text
-Topaz_Offline_Download_Creator_Downloader.py
-Topaz_Offline_Download_Creator_SHA256_Verifier.py
-Topaz_Offline_Download_Creator_Server_Repeater.py
-platform launchers
-certificate helpers
-manifests
-embedded support resources
-```
-
-These files should be reviewed together.
-
-A source change in the Creator can affect any of them.
-
----
-
-# 7. Generated Code Is First-Class Code
-
-The engineering review does not stop at:
-
-```text
-Creator source compiles
-```
-
-The project also inspects:
-
-```text
-generated Downloader
-generated Verifier
-generated Repeater
-generated launchers
-generated manifests
-generated support files
-```
-
-This is critical because a valid Creator can still emit defective generated code.
-
----
-
-# 8. Artifact Comparison
-
-For narrow changes, generated artifacts are compared between candidate revisions.
-
-This answers:
-
-```text
-Did this source change alter runtime behavior?
-```
-
-Examples:
-
-- dead Creator code removed;
-- comment wording changed;
-- duplicate inactive generated definition removed;
-- help text reordered.
-
-If the change is supposed to be nonfunctional, unchanged active artifacts provide strong evidence.
-
----
-
-# 9. Source-Level vs. Generated-Level Definitions
-
-The Creator can contain:
-
-```text
-Creator-runtime functions
-```
-
-and functions embedded inside:
-
-```text
-generated source strings
-```
-
-A search showing two similarly named functions does not automatically prove a duplicate runtime definition.
-
-Engineering review must distinguish:
-
-```text
-function executed by Creator
-```
-
-from:
-
-```text
-function text emitted into generated Verifier/Repeater
-```
-
-Several apparent duplicate-definition findings were closed after this distinction was examined.
-
----
-
-# 10. False-Positive Review Discipline
-
-Not every suspicious pattern is a defect.
-
-Examples of findings that require context:
-
-- POSIX `os` attributes flagged under Windows static analysis;
-- duplicate function names across Creator runtime and generated source templates;
-- deliberate alias records;
-- route twins with identical bytes;
-- refactor complexity warnings.
-
-A review should prove the failure mode before changing working code.
-
----
-
-# 11. Trust-Model Invariants
-
-Several invariants guide engineering decisions.
-
-## File invariant
-
-```text
-exists
+file exists
 ≠
-valid
+file is valid
 ```
 
-## Size invariant
+```text
+same filename
+≠
+same asset
+```
 
 ```text
 same size
@@ -274,25 +197,11 @@ same size
 same bytes
 ```
 
-## Hash invariant
-
 ```text
-authoritative SHA-256 match
-=
-expected byte identity relative to the trusted digest
-```
-
-This establishes byte identity to the expected reference. SHA-256 alone is not a digital signature and does not independently establish authorship or publisher identity.
-
-## Recovery invariant
-
-```text
-file recovered
+transfer succeeded
 ≠
-recovery complete
+integrity succeeded
 ```
-
-## Manifest invariant
 
 ```text
 parseable JSON
@@ -300,7 +209,11 @@ parseable JSON
 trusted manifest
 ```
 
-## Report invariant
+```text
+file recovered
+≠
+recovery complete
+```
 
 ```text
 Found
@@ -308,243 +221,236 @@ Found
 Fixed
 ```
 
-## Route invariant
-
 ```text
-same path
+pathname checked earlier
 ≠
-same route
+same filesystem object later
 ```
-
----
-
-# 12. Downloader / Verifier Separation
-
-The project deliberately separates:
 
 ```text
-Downloader:
-acquire / repair
-
-Verifier:
-independently validate
+backing file exists
+≠
+authorized route exists
 ```
 
-This provides operational independence between mutation and confirmation.
-
-It is not a fully independent software supply chain because both are generated from the same Creator, but it reduces the risk of one transfer path being the sole authority on success.
+These distinctions account for much of the project's later engineering work.
 
 ---
 
-# 13. Manifest Trust Chain
+# 9. SHA-256 Semantics
 
-The conceptual trust chain is:
+Where an authoritative SHA-256 exists, a matching digest establishes that the current bytes match the expected reference byte sequence.
+
+It does not independently prove:
+
+* publisher authorship;
+* digital-signature validity;
+* original source ownership.
+
+The precise statement is:
+
+```text
+authoritative SHA-256 match
+=
+expected byte identity relative to that digest
+```
+
+This wording avoids overstating what hashing proves.
+
+---
+
+# 10. Downloader / Verifier Separation
+
+The project deliberately separates mutation from independent confirmation.
+
+```text
+Downloader
+=
+acquire / repair / install
+```
+
+```text
+Verifier
+=
+independently inspect final state
+```
+
+Both programs originate from the same Creator, so this is operational independence rather than an independent software supply chain.
+
+It still prevents the download path from being the only component declaring its own result correct.
+
+---
+
+# 11. Manifest Trust Chain
+
+The manifest trust model is conceptually:
 
 ```text
 Manifest Index
       ↓
-expected manifest identity/integrity
+expected manifest identity
       ↓
-authenticated manifest bytes
+expected manifest bytes
       ↓
-parsed trusted records
+validate exact bytes
       ↓
-expected physical asset metadata
+parse those exact bytes
       ↓
-size / SHA-256 verification
+validate relationships
+      ↓
+use trusted records
 ```
 
-This chain became increasingly explicit during Build 262 development.
+A valid JSON parser result is only one step.
 
 ---
 
-# 14. Manifest TOCTOU Defect Class
+# 12. Manifest Check/Use Defect Class
 
-The key TOCTOU question is:
-
-> Can the program authenticate one manifest byte sequence and then parse a different one?
-
-Unsafe conceptual sequence:
-
-```text
-sha256_file(manifest A)
-      ↓
-file replaced with manifest B
-      ↓
-load / parse B
-      ↓
-B accepted under A's authentication
-```
-
-This breaks the trust boundary.
-
----
-
-# 15. Authenticated-Byte Loading
-
-The corrected property is:
-
-```text
-bytes authenticated
-      =
-bytes parsed
-```
-
-This can be implemented by loading trusted bytes into memory and parsing that authenticated byte sequence rather than reopening a mutable path after verification.
-
-The exact implementation can evolve, but the invariant must remain.
-
----
-
-# 16. Why Manifest TOCTOU Matters
-
-The race is relevant even without a malicious attacker.
-
-Possible causes include:
-
-- Creator regeneration;
-- cloud sync;
-- another process writing the manifest;
-- manual editing;
-- filesystem replacement.
-
-This is both a security and state-consistency problem.
-
----
-
-# 17. TOCTOU Regression Testing
-
-A strong targeted test uses:
-
-```text
-Manifest A:
-trusted expected bytes
-
-Manifest B:
-different but internally valid bytes
-```
-
-Test sequence:
-
-```text
-authenticate A
-      ↓
-replace path with B immediately after hash step
-      ↓
-observe what load_manifest_index() parses
-```
-
-Correct behavior must not accept B under A's authentication.
-
----
-
-# 18. Recovery Architecture
-
-Dynamic recovery spans several pieces of state:
-
-```text
-physical recovered file
-Discovered Assets
-Server Assets
-Manifest Index
-Error.txt status
-reports
-```
-
-These are logically one operation even though they may require multiple writes.
-
-This is why recovery must be designed for interruption and rerun.
-
----
-
-# 19. Partial Recovery Commit Defect
-
-A concrete defect class was established where:
-
-```text
-record_recovered_discovery_sources()
-```
-
-could commit one manifest before another.
-
-Conceptually:
-
-```text
-Discovered Assets write
-      ↓
-SUCCESS
-
-Server Assets write
-      ↓
-FAILURE
-```
-
-The physical file and one manifest could survive.
-
-That is an incomplete transaction.
-
----
-
-# 20. False-Fixed Retry Hazard
-
-On retry, existing trusted-looking discovery state could cause an early success path.
+One important integrity defect class involved validating one manifest state and later consuming another.
 
 Unsafe sequence:
 
 ```text
-existing Discovered record trusted
+hash manifest A
       ↓
-file bytes/source appear correct
+pathname changes
       ↓
-early success
+open manifest B
       ↓
-Error.txt marked fixed
+parse B
       ↓
-Server Assets still missing
+accept B using A's validation
 ```
 
-This creates a repository that is physically recovered but logically inconsistent.
+The required property is:
+
+```text
+bytes validated
+      =
+bytes parsed
+```
+
+The implementation therefore binds parsing to the byte sequence already accepted by the integrity check rather than simply reopening a mutable path afterward.
 
 ---
 
-# 21. Recovery Completion Rule
+# 13. Why Manifest Replacement Matters
 
-The corrected engineering rule is:
+This problem is relevant even without a malicious actor.
+
+A manifest can change because of:
+
+* concurrent Creator execution;
+* synchronization software;
+* manual editing;
+* another process;
+* filesystem replacement.
+
+The protection therefore addresses both security and ordinary state consistency.
+
+---
+
+# 14. Recovery Is a State Transaction
+
+Dynamic recovery can involve:
 
 ```text
-physical file valid
+physical recovered asset
 +
-Discovered Assets valid
+Discovered Assets
 +
-Server Assets valid
+Server Assets
 +
-required ownership/reconciliation valid
+Manifest Index
++
+Error.txt state
++
+reports
+```
+
+These operations are logically related but are not one atomic filesystem transaction.
+
+Engineering therefore has to account for interruption between writes.
+
+---
+
+# 15. Partial Recovery Commit
+
+A representative failure class is:
+
+```text
+write Discovered Assets
+        ↓
+SUCCESS
+
+write Server Assets
+        ↓
+FAILURE
+```
+
+The first write may survive even though the complete recovery operation did not.
+
+That surviving state must not be mistaken for evidence that the whole transaction completed.
+
+---
+
+# 16. False-Fixed Hazard
+
+A dangerous retry sequence is:
+
+```text
+existing discovery record found
+        ↓
+physical bytes appear valid
+        ↓
+early success path
+        ↓
+Error.txt marked fixed
+        ↓
+related server state still missing
+```
+
+The repository can then look repaired while remaining logically inconsistent.
+
+The current design requires required related state to reconcile before recovery is considered complete.
+
+---
+
+# 17. Recovery Completion Rule
+
+Conceptually:
+
+```text
+valid physical file
++
+valid discovered state
++
+valid server state
++
+current manifest relationship
++
+required provenance
 =
 recovery complete
 ```
 
-Only then should:
-
-```text
-Error.txt
-```
-
-be marked fixed.
+Only then should an unresolved recovery entry become resolved.
 
 ---
 
-# 22. Idempotent Recovery
+# 18. Idempotent Recovery
 
-Recovery must be safe to rerun after interruption.
+Recovery must tolerate rerunning after interruption.
 
-A good retry path should:
+A safe rerun should:
 
 ```text
 inspect surviving state
       ↓
-validate what is still trustworthy
+validate reusable parts
       ↓
-repair missing related state
+repair missing relationships
       ↓
 avoid duplicate records
       ↓
@@ -553,13 +459,13 @@ preserve provenance
 complete reconciliation
 ```
 
-Rerun safety is a central Build 262 design property.
+This is preferable to either discarding all prior progress or blindly trusting every surviving record.
 
 ---
 
-# 23. Provenance Is Part of State
+# 19. Provenance Is Repository State
 
-A recovered asset is not only:
+A recovered resource is not only:
 
 ```text
 filename + hash
@@ -567,2213 +473,1430 @@ filename + hash
 
 Useful provenance can include:
 
-- original observed URL;
-- actual retrieval URL;
-- HTTP/HTTPS relationship;
-- redirect chain;
-- measured size;
-- measured SHA-256;
-- application-facing alias.
+* original application-facing request;
+* actual retrieval URL;
+* hostname;
+* protocol;
+* redirect relationship;
+* measured size;
+* measured SHA-256;
+* local alias relationship.
 
-This matters because the application-facing request and the trusted retrieval source can differ.
-
----
-
-# 24. HTTP-to-HTTPS Twin Model
-
-Sharpen and related legacy behavior helped establish this pattern:
-
-```text
-application requests HTTP
-      ↓
-project identifies exact HTTPS twin
-      ↓
-recovery uses HTTPS
-      ↓
-local server preserves original HTTP alias
-```
-
-This separates:
-
-```text
-compatibility
-```
-
-from:
-
-```text
-retrieval trust
-```
+This matters because the application-facing URL and the URL supplying the physical bytes can differ.
 
 ---
 
-# 25. Partial-File Provenance Defect
+# 20. Request URL vs. File Source
 
-A concrete post-261 defect involved resuming nonempty partial files across different source histories.
-
-Unsafe example:
+Some resources exposed an important mapping distinction:
 
 ```text
-partial created by test4 HTTP path
+application request
       ↓
-later test6 HTTPS twin selected
+known resource mapping
       ↓
-curl -C - resumes same partial
+actual file-source URL
       ↓
-final object contains mixed source history
+stored physical asset
 ```
 
-Even if the final SHA-256 eventually matches, provenance must not falsely state that the entire object came from the later HTTPS source.
+The engineering problem is maintaining the correct relationship between those identities.
+
+It is not necessary for every application-facing URL to be identical to its acquisition URL.
 
 ---
 
-# 26. Partial Source-Boundary Rule
+# 21. Partial Files Are a Trust Boundary
 
-If source/provenance changes incompatibly:
+A partial file is persistent candidate state.
 
-```text
-do not blindly resume
-```
+It can contain bytes left by:
 
-Instead:
-
-```text
-restart
-```
-
-or:
-
-```text
-replace the partial
-```
-
-The final file should have a truthful acquisition history.
-
----
-
-# 27. Redirect Failure Can Leave Bytes
-
-A request rejected by policy can still write bytes before the rejection is recognized.
+* a valid interrupted transfer;
+* a failed transfer;
+* a rejected redirect;
+* an earlier source;
+* an older run.
 
 Therefore:
 
 ```text
-redirect rejected
-      ≠
+nonempty partial
+≠
+safe resumable partial
+```
+
+Resume eligibility must be established rather than inferred from file presence.
+
+---
+
+# 22. Partial Provenance
+
+If the acquisition relationship changes incompatibly, the existing partial should not simply be appended to.
+
+Conceptually:
+
+```text
+partial from source A
+      +
+continuation from source B
+```
+
+requires proof that both sets of bytes belong to the same accepted object.
+
+Otherwise the safer operation is to restart.
+
+---
+
+# 23. Hashless Cross-Run Partials
+
+Where no authoritative final SHA-256 exists, a retained partial cannot be validated against the expected completed object with the same strength.
+
+For that reason, hashless cross-run partial state is treated more conservatively and can require restart instead of blind resume.
+
+The goal is not maximum resume percentage.
+
+The goal is preserving confidence in the resulting bytes.
+
+---
+
+# 24. Remote Object Identity
+
+Where available, strong remote identity such as an appropriate strong ETag can provide additional confidence that a resumed range belongs to the same remote object.
+
+Resume logic should not rely only on:
+
+```text
+local partial size
+```
+
+because a remote object can change while retaining a compatible length.
+
+---
+
+# 25. Rejected Transfers Can Leave Bytes
+
+Network policy rejection does not imply that nothing was written.
+
+For example:
+
+```text
+response begins
+      ↓
+bytes reach partial
+      ↓
+later redirect/source condition rejected
+```
+
+Therefore:
+
+```text
+request rejected
+≠
 partial empty
 ```
 
-Later retries must treat retained bytes carefully.
+Subsequent attempts must inspect retained state accordingly.
 
 ---
 
-# 28. Partial Integrity Protections
+# 26. Downloader Write Surface
 
-Later Build 262 development added or validated protections around partial files such as:
-
-- path/descriptor identity;
-- link-count checks;
-- device/inode consistency;
-- link-like-path rejection;
-- promotion integrity;
-- sealed-root assumptions;
-- strong-ETag-aware resume behavior.
-
-These protections were reviewed as concrete integrity controls rather than generic filesystem hardening.
-
----
-
-# 29. Hard-Link / Path-Substitution Review
-
-A suspected hard-link/path-substitution issue was examined in the Build 262 development series.
-
-Review found current protections included checks such as:
+A deeper Downloader review expanded the question from:
 
 ```text
-st_nlink == 1
-st_dev / st_ino consistency
-descriptor/path identity validation
-promotion integrity checks
+Can a bad file be promoted?
 ```
 
-The concern was not accepted as a new release-blocking defect once the implemented protections and regression coverage were considered.
-
----
-
-# 30. Strong ETag Resume Work
-
-Earlier Build 262 test development included strong-ETag-aware resume handling.
-
-The purpose was to make resumable transfers safer by binding resumed content to a stable remote object identity where possible.
-
-Resume behavior must not rely only on local partial size.
-
----
-
-# 31. Error.txt Safety
-
-`Topaz_Offline_Download_Creator_Error.txt` is treated as untrusted runtime input until validated.
-
-Development work added protections around:
-
-- malformed entries;
-- size/resource limits;
-- source validation;
-- recovery routing;
-- unsafe input handling.
-
-The file is a recovery queue, not a trust authority.
-
----
-
-# 32. Fail-Closed Recovery
-
-Where recovery metadata is unsafe or inconsistent, the preferred behavior is:
+to:
 
 ```text
-do not guess
-do not silently continue
-do not mark fixed
+Can any managed write touch an unintended filesystem object
+before final integrity validation occurs?
 ```
 
-Instead:
+That required reviewing operations involving:
+
+* partial files;
+* destination files;
+* repair cleanup;
+* reports;
+* recovery state;
+* staging files;
+* support assets;
+* temporary files.
+
+This exposed filesystem identity as a separate trust boundary from final SHA-256 validation.
+
+---
+
+# 27. Descriptor-Bound Transfers
+
+Ordinary transfer data is written through a file object already opened by the Downloader.
+
+Conceptually:
 
 ```text
-fail visibly
+validate managed destination
+        ↓
+open intended partial
+        ↓
+hold descriptor
+        ↓
+transfer backend writes to descriptor
 ```
 
-This is preferable to corrupting trusted state.
+This is stronger than allowing an external transfer program to independently reopen a mutable destination pathname.
 
 ---
 
-# 33. `--repair-only` Engineering Path
+# 28. Hard-Linked Partials
 
-Build 261/262 development introduced a true repair-only traversal for the Downloader.
+A managed partial is expected to be owned by that transfer.
 
-The intent was to let repair processing operate without pretending that the entire ordinary acquisition workflow was required.
+If a partial has multiple filesystem links, writing through it could alter another pathname referring to the same underlying object.
 
-This path still preserves the same integrity rules.
-
----
-
-# 34. Offline Retry Suppression
-
-Repair logic was refined so obviously offline conditions did not produce pointless repeated network attempts.
-
-This is an availability/usability improvement, not a relaxation of trust.
+Therefore unsafe linked partial state is rejected where exclusive ownership is required.
 
 ---
 
-# 35. ZIP Resource Limits
+# 29. Symlink / Junction / Reparse Protection
 
-Build 262 development added limits for ZIP-processing paths.
+Managed repository paths are checked for redirection through link-like filesystem objects.
 
-The purpose was to avoid unbounded archive work or resource abuse while still validating hashless ZIPs where structural validation is needed.
+Relevant examples include:
+
+```text
+symbolic links
+Windows junctions
+reparse points
+```
+
+The intent is that a managed repository path continues to refer to the intended repository hierarchy rather than silently escaping through a substituted component.
 
 ---
 
-# 36. ZIP Validation Hierarchy
+# 30. Filesystem Identity
 
-Engineering policy:
+Where a file object has been established, later operations can compare the expected identity with the object currently associated with the pathname.
+
+Useful identity information can include platform-appropriate file identifiers such as:
+
+```text
+device / inode
+file handle identity
+link count
+regular-file state
+```
+
+The exact mechanism differs by platform.
+
+The invariant is more important than the representation:
+
+> **Do not reacquire authority over an arbitrary replacement merely because it now occupies the same pathname.**
+
+---
+
+# 31. Promotion Identity
+
+A validated completed partial should remain the same object that is promoted.
+
+The project therefore carries expected identity through relevant promotion/finalization paths rather than forgetting which object was actually validated.
+
+If the source path is substituted before promotion, the replacement must not inherit the original candidate's trust.
+
+---
+
+# 32. Installed-File Identity
+
+The same reasoning continues after promotion.
+
+A successful installation can publish the identity of the object actually installed.
+
+Later finalization can require that the destination still corresponds to that installed object before:
+
+* calculating final SHA-256;
+* declaring success;
+* authorizing mismatch cleanup.
+
+This prevents a later pathname substitution from acquiring cleanup authority merely because it occupies the destination name.
+
+---
+
+# 33. Cleanup Is a Mutation
+
+Deletion must receive the same kind of care as writing.
+
+Unsafe sequence:
+
+```text
+decide object A should be removed
+        ↓
+pathname replaced by object B
+        ↓
+blind unlink removes B
+```
+
+Where identity is known, cleanup should remain tied to the object that actually earned deletion authority.
+
+---
+
+# 34. Transfer Size as a Resource Boundary
+
+Expected size is useful before final validation as well as afterward.
+
+For a known-size transfer, the remaining expected bytes provide a natural write budget.
+
+Conceptually:
+
+```text
+expected final size
+-
+validated existing partial size
+=
+maximum remaining transfer bytes
+```
+
+If the sender exceeds that boundary, the transfer should not continue indefinitely and rely only on a later size check.
+
+Unknown-size paths require a separate bounded acquisition policy.
+
+---
+
+# 35. Filesystem Claims Should Remain Precise
+
+The project should not claim:
+
+```text
+all possible filesystem races are impossible
+```
+
+unless that has actually been established.
+
+A better engineering statement is:
+
+> Covered Downloader operations use path checks, descriptor-bound writing, object-identity validation, and guarded promotion/cleanup appropriate to those operations.
+
+Platform filesystem semantics differ, and native testing remains necessary.
+
+Specific guarantees are more useful than broad security claims.
+
+---
+
+# 36. Install Selection Architecture
+
+The installation-selection system allows the complete preserved inventory to coexist with a smaller active installation requirement.
+
+Conceptually:
+
+```text
+full frozen inventory
+        ↓
+validate complete inventory
+        ↓
+load selected profile
+        ↓
+derive active physical requirements
+        ↓
+Downloader / Verifier use same selection
+```
+
+Selection must not alter the trust standard for the assets that remain active.
+
+---
+
+# 37. Selection State Is Validated State
+
+The saved selection profile is structured project state rather than arbitrary configuration text.
+
+Validation includes:
+
+* expected schema;
+* expected group keys;
+* Boolean values;
+* mandatory dynamic recovery groups;
+* incompatible selection prevention;
+* safe storage path.
+
+Malformed selection data fails closed.
+
+---
+
+# 38. Full Inventory vs. Active Inventory
+
+A critical distinction is:
+
+```text
+full preserved inventory
+```
+
+versus:
+
+```text
+currently selected installation
+```
+
+The complete embedded/frozen inventory remains structurally validated.
+
+The active selection determines which optional physical assets the Downloader and Verifier currently require.
+
+This allows reduced installation size without redefining the preserved reference inventory.
+
+---
+
+# 39. Inventory Accounting
+
+Several metrics describe different things:
+
+```text
+logical inventory entries
+exact URL owners
+aliases
+duplicate routes
+unique physical files
+```
+
+These values must not be collapsed into one count.
+
+A single physical object can satisfy multiple explicitly recognized logical routes.
+
+Likewise, identical filenames do not establish equivalence.
+
+---
+
+# 40. ZIP Validation Hierarchy
+
+Archive validation follows the available evidence.
 
 ```text
 authoritative SHA-256 exists
-      ↓
-hash is primary byte-identity authority
+        ↓
+use hash as primary byte-identity authority
 ```
 
-If not:
+Otherwise:
 
 ```text
-ZIP structure / CRC / expected members
-      ↓
-supplemental validation
+no authoritative SHA-256
+        ↓
+supplement with ZIP structure / CRC / expected content
 ```
 
-This avoids expensive redundant scans of very large authoritative archives.
+The design avoids performing expensive archive scans that add no stronger identity evidence when an authoritative digest already establishes the expected bytes.
 
 ---
 
-# 37. Deny-by-Default Serving
+# 41. Error.txt Is Not an Authority
 
-Late Build 262 testing strengthened deny-by-default behavior.
+`Topaz_Offline_Download_Creator_Error.txt` is operational input.
 
-The Repeater should serve:
+It can describe a request that requires investigation or recovery.
+
+It does not independently establish:
+
+* trusted source;
+* trusted file;
+* trusted route;
+* trusted manifest record.
+
+Recovery must convert observation into validated repository state.
+
+---
+
+# 42. Error Input Resource Limits
+
+Runtime-generated recovery input also requires practical resource limits.
+
+Relevant engineering concerns include:
+
+* malformed entries;
+* excessive URL counts;
+* unexpected input growth;
+* invalid hosts;
+* invalid paths;
+* unsupported sources.
+
+Failing closed on unreasonable recovery input is preferable to allowing an error-report mechanism to become an unrestricted ingestion channel.
+
+---
+
+# 43. Route Ownership
+
+The Repeater does not expose every physical backing file.
+
+Serving depends on generated route ownership.
+
+For ordinary exact known model routes, local serving can be protocol-neutral where the current route model explicitly permits it.
+
+Separately, designated probe or support routes can remain explicitly HTTPS-only.
+
+This distinction matters:
+
+```text
+ordinary model compatibility
+≠
+special route policy
+```
+
+---
+
+# 44. Local Serving vs. Upstream Acquisition
+
+Local application compatibility and upstream retrieval policy are different layers.
+
+A resource may be served locally through a route permitted by the Repeater while the Downloader still requires the approved protected acquisition path upstream.
+
+Therefore:
+
+```text
+local route supports protocol X
+≠
+upstream acquisition may use any protocol
+```
+
+The two policies should not be conflated.
+
+---
+
+# 45. Deny-by-Default Serving
+
+The Repeater should resolve:
 
 ```text
 known authorized routes
 ```
 
-not:
+rather than:
 
 ```text
-any local backing file that happens to exist
+anything that happens to exist below Mirror
 ```
 
-This separates repository storage from externally reachable route ownership.
+This prevents storage layout from automatically becoming public route layout.
+
+A direct backing-file request can therefore fail even though the physical asset exists and an authorized logical route successfully serves it.
 
 ---
 
-# 38. Backing File Is Not Automatically a Route
+# 46. SNI Is Connection-Local State
 
-A physical file can exist under the repository and still be intentionally unreachable through a request path that is not authorized.
+Several local hostnames can share one HTTPS listener.
 
-This is a core server-side trust principle.
-
----
-
-# 39. Sharpen Preservation Testing
-
-Late release testing specifically checked legacy Sharpen behavior to ensure deny-by-default changes did not break authorized Sharpen routes.
-
-This is important because hardening should not silently remove established compatibility.
-
----
-
-# 40. Route Ownership
-
-Route identity includes more than path text.
-
-Conceptually:
+SNI state therefore belongs to the TLS connection:
 
 ```text
-protocol
+connection A ↔ hostname A
+connection B ↔ hostname B
+```
+
+It must not be stored in a way that allows one connection to inherit stale hostname information from another.
+
+Connection-local state must also be cleaned up when the connection closes.
+
+---
+
+# 47. Certificate Engineering
+
+The local certificate system includes several independent requirements:
+
+```text
+valid certificate
 +
-hostname
+correct hostname coverage
 +
-path
+TLS Web Server Authentication EKU
++
+local trust
++
+current certificate state
++
+Repeater actually using it
 ```
 
-can define ownership.
+A certificate file merely existing is not enough.
 
-Therefore:
-
-```text
-HTTPS host A /x
-```
-
-is not automatically equivalent to:
-
-```text
-HTTP host A /x
-```
-
-or:
-
-```text
-HTTPS host B /x
-```
+The certificate lifecycle is handled as platform integration rather than as a permanent static artifact.
 
 ---
 
-# 41. HTTPS-Only Regression Test
+# 48. Least-Privilege Platform Integration
 
-The project keeps a targeted HTTPS-only test to prove that:
+System elevation should occur only when required for operations such as:
 
-```text
-HTTPS-owned route
-```
+* certificate trust installation;
+* hosts-file modification.
 
-does not leak through:
-
-```text
-HTTP handler
-```
-
-This regression became especially important after earlier HTTP/HTTPS collision fixes.
-
----
-
-# 42. SNI Engineering
-
-The Repeater handles multiple local Topaz hostnames on one HTTPS server.
-
-SNI must remain associated with the correct connection.
-
-Model:
-
-```text
-SSLSocket A ↔ Host A
-SSLSocket B ↔ Host B
-```
-
-Global or stale hostname state is unacceptable.
-
----
-
-# 43. SNI Cleanup
-
-Connection-local SNI state must be released after socket close.
-
-Otherwise a long-running server could associate a new connection with stale hostname state.
-
----
-
-# 44. Certificate Engineering
-
-Certificate work evolved around several requirements:
-
-```text
-short-lived certificate
-server-auth EKU
-creation at server startup
-CURRENT-state detection
-user consent before elevation
-platform-specific trust installation
-```
-
-The certificate system is a platform integration layer, not a static file copied forever.
-
----
-
-# 45. 30-Minute Certificate Policy
-
-The current Build 262 policy uses a short-lived certificate lifetime of:
-
-```text
-30 minutes
-```
-
-This ensures current Repeater startup remains responsible for current TLS state.
-
----
-
-# 46. EKU Fix
-
-The generated certificate includes:
-
-```text
-TLS Web Server Authentication
-```
-
-Extended Key Usage.
-
-Without it, a certificate can be locally trusted yet still be unsuitable for HTTPS server authentication.
-
----
-
-# 47. Linux Privilege Model
-
-Engineering goal:
+The preferred sequence is:
 
 ```text
 normal user
       ↓
-ask whether certificate install is desired
+request user consent
       ↓
-sudo only after Yes
+elevate for required system operation
       ↓
-perform system trust work
+return to ordinary runtime
+```
+
+The server itself should not remain privileged merely because setup required elevation.
+
+---
+
+# 49. Platform-Specific Engineering
+
+Cross-platform behavior cannot be inferred entirely from common Python source.
+
+Separate review is necessary for:
+
+* Windows batch behavior;
+* UAC;
+* NTFS junction/reparse semantics;
+* Linux shell behavior;
+* `sudo`;
+* Linux trust stores;
+* POSIX filesystem semantics;
+* macOS `.command` launchers;
+* macOS certificate trust;
+* Python invocation differences.
+
+A platform claim should be backed by testing on the relevant platform.
+
+---
+
+# 50. Interrupt Handling
+
+A user interruption is not an ordinary transfer error.
+
+Correct behavior is:
+
+```text
+user interrupts
       ↓
-drop/return to normal runtime privileges
-```
-
-This avoids unnecessary privileged operation.
-
----
-
-# 48. Windows UAC Behavior
-
-Windows helpers should distinguish:
-
-```text
-user canceled UAC
-```
-
-from:
-
-```text
-certificate installation succeeded
-```
-
-Cancellation should produce clean failure handling rather than confusing raw PowerShell output.
-
----
-
-# 49. Generated Launcher `ERRORLEVEL`
-
-An early Build 262 release-candidate issue involved stale Windows batch `ERRORLEVEL` state before interactive `SET /P` prompts.
-
-That could make a valid user response inherit failure status from an earlier command.
-
-The launcher was corrected to reset/handle state before all relevant prompts.
-
-This is a good example of a small portability defect justifying a narrow fix.
-
----
-
-# 50. Platform-Specific Review
-
-Cross-platform support is not inferred from common Python code alone.
-
-Review separately covers:
-
-- Windows batch behavior;
-- Linux shell behavior;
-- macOS `.command` behavior;
-- trust stores;
-- privilege elevation;
-- path handling;
-- Python command differences.
-
----
-
-# 51. Static Analysis Strategy
-
-Pylint is used as a review aid.
-
-Important rule:
-
-```text
-lint result
-≠
-functional proof
-```
-
-Warnings are classified into:
-
-- real defect;
-- platform-analysis false positive;
-- accepted complexity;
-- stale suppression;
-- cleanup opportunity.
-
----
-
-# 52. Pylint Platform Noise
-
-Windows analysis can report POSIX-only members as `E1101` even when the code is deliberately guarded for non-Windows execution.
-
-Such findings must be interpreted in context rather than mechanically “fixed.”
-
----
-
-# 53. Accepted Complexity Findings
-
-Some remaining refactor warnings were accepted where the complexity reflected explicit security/integrity control flow.
-
-Reducing branches solely to improve a score can make trust logic harder to audit.
-
----
-
-# 54. Suppression Hygiene
-
-Suppressions are reviewed for:
-
-```text
-active
-```
-
-versus:
-
-```text
-useless/stale
-```
-
-A stale suppression is removed when no longer needed.
-
-The goal is not a perfect number; it is transparent review.
-
----
-
-# 55. v7.0.2 Test 24–34 Development Context
-
-An earlier Build 262 development sequence included:
-
-- alias-count correction;
-- strong-ETag resume work;
-- Error.txt resource limits;
-- ZIP resource limits.
-
-This series helped establish the hardened transfer/recovery framework used by later tests.
-
----
-
-# 56. v7.0.2 Test 24
-
-An earlier release-candidate checkpoint corrected alias counting and established a stable inventory baseline for that phase.
-
-This confirmed that:
-
-```text
-logical routes
-```
-
-and:
-
-```text
-unique physical files
-```
-
-must be counted separately.
-
----
-
-# 57. v7.0.2 Test 32
-
-This checkpoint strengthened resume behavior using strong ETag semantics.
-
-The broader engineering goal was safer continuation of large partial transfers.
-
----
-
-# 58. v7.0.2 Test 33
-
-This checkpoint added or refined limits around `Error.txt` processing.
-
-The objective was fail-closed handling of potentially unsafe or excessive recovery input.
-
----
-
-# 59. v7.0.2 Test 34
-
-This checkpoint added ZIP-processing resource limits.
-
-It was treated as the final code-changing candidate of that earlier sub-series after its regression categories passed.
-
----
-
-# 60. v7.0.2 Test 39 / 40 Review Phase
-
-The test39/test40 era involved deeper external review of:
-
-- `curl`/`wget` acquisition;
-- LAN/loopback Repeater behavior;
-- hosts redirection;
-- recovery;
-- resume;
-- manifests;
-- integrity protections.
-
-This phase also highlighted the need to calibrate automated review results against actual source behavior rather than accepting every speculative finding.
-
----
-
-# 61. v7.0.2 Test 44 Review Calibration
-
-A later audit was rejected when its “clean” rationale contained factual errors about current Downloader behavior.
-
-Corrections included recognition that:
-
-- nonempty partials are resumable;
-- interrupted partials can be retained;
-- redirect policy is explicit;
-- repair paths perform size/SHA validation;
-- repair-only can still download required replacements.
-
-Engineering lesson:
-
-> A favorable review is not useful if its explanation misunderstands the implementation.
-
----
-
-# 62. v7.0.3 Test 4
-
-Test4 was presentation-only relative to test3.
-
-It reordered `--help` source-configuration output and added spacing.
-
-Validation confirmed:
-
-- `py_compile` passed;
-- `--help` passed;
-- no functional logic changed.
-
-This is a useful example of a nonfunctional revision validated without unnecessary deeper churn.
-
----
-
-# 63. v7.0.3 Late test20–28 Release-Candidate Series
-
-The final Build 262 engineering series concentrated on:
-
-- presentation cleanup;
-- self-test cleanup;
-- deny-by-default coverage;
-- Sharpen compatibility preservation;
-- Ctrl+C recovery behavior;
-- dead-code removal;
-- duplicate generated-definition cleanup;
-- stale internal wording/comments;
-- final zero-count presentation cleanup.
-
-Public release identity remained Build 262 throughout.
-
----
-
-# 64. v7.0.3 Test20
-
-Test20 served as the baseline for the final release-candidate sequence.
-
-The late-series review used it as the starting point for increasingly narrow changes rather than introducing new architecture.
-
-Its importance is primarily historical:
-
-```text
-late RC baseline
-```
-
----
-
-# 65. v7.0.3 Test21 / Test22
-
-These revisions were presentation-only.
-
-They refined user-facing output without intentionally changing:
-
-- recovery;
-- manifests;
-- partial handling;
-- route ownership;
-- integrity logic.
-
-They were validated as nonfunctional changes.
-
----
-
-# 66. v7.0.3 Test23 / Test24
-
-These revisions focused on Self-Test cleanup.
-
-The goal was clearer, less stale internal test output while preserving the same test semantics.
-
-This kept:
-
-```text
-expected REJECTED
-```
-
-and other self-test outcomes easier to interpret.
-
----
-
-# 67. v7.0.3 Test25 — Deny-by-Default Coverage
-
-Test25 expanded or consolidated deny-by-default serving tests.
-
-The review verified that unlisted repository files were not automatically exposed through the Repeater.
-
-A key control set reported:
-
-```text
-400 / 400 unlisted files denied
-```
-
-This strongly validated the route-ownership boundary.
-
----
-
-# 68. v7.0.3 Test25 — Sharpen Preservation
-
-Deny-by-default hardening also had to preserve known Sharpen behavior.
-
-The targeted test set reported:
-
-```text
-12 / 12 authorized Sharpen routes → HTTP 200
-8 / 8 direct backing-file probes → HTTP 404
-```
-
-This demonstrated:
-
-```text
-authorized logical routes work
-```
-
-while:
-
-```text
-unowned backing paths remain inaccessible
-```
-
----
-
-# 69. v7.0.3 Test25 — Full Self-Test Result
-
-The test25 review reported:
-
-```text
-all nine self-tests passed
-```
-
-and found no release-blocking defect.
-
-At that stage, the recommendation was to keep test25 unchanged unless a concrete new defect was established.
-
----
-
-# 70. v7.0.3 Test25 — Dead-Code Audit
-
-A later source audit of test25 identified:
-
-```text
-10 zero-reference Creator helpers
-3 unused recovered-assets compatibility aliases/constants
-```
-
-It also found:
-
-- stale historical test/build wording;
-- an earlier duplicate generated Repeater helper definition;
-- a Windows command-cleanup path that lacked `finally`.
-
-These became candidates for controlled cleanup/fix work rather than broad refactoring.
-
----
-
-# 71. v7.0.3 Test26 — Ctrl+C Recovery Defect
-
-Test26 fixed a concrete functional defect in SHA-pinned `Error.txt` recovery involving `Ctrl+C`.
-
-The previous path could swallow an interrupt in fresh/resumed recovery handling.
-
-The fix preserved the correct interrupt semantics, including:
-
-```text
-result 130
-interrupted = True
-```
-
-and the relevant internal result propagation behavior.
-
----
-
-# 72. v7.0.3 Test26 — Interrupt Semantics
-
-The important property was:
-
-```text
-user presses Ctrl+C
+stop active work
       ↓
-recovery stops cleanly
+do not begin fallback/retry chain
       ↓
-partial/fallback behavior remains coherent
+preserve coherent partial state
       ↓
-outer process exits as interrupted
+propagate interruption
 ```
 
-The fix avoided converting a user interruption into an ordinary retry/failure path.
-
----
-
-# 73. v7.0.3 Test26 — Validation
-
-The test26 review reported that:
-
-- partial handling remained correct;
-- fallback suppression remained correct;
-- outer exit behavior reached 130;
-- full Windows self-test passed.
-
-Test26 therefore superseded test25 as the release candidate at that point.
-
----
-
-# 74. v7.0.3 Test27 — Dead Creator Code Removal
-
-Test27 removed the confirmed dead Creator code identified during the test25 audit.
-
-The cleanup removed exactly the approved dead set rather than performing broad refactoring.
-
-The active migration/recovery functions remained unchanged.
-
-Important active functions preserved included:
-
-```text
-sync_recovered_assets_report_from_server_assets()
-record_recovered_discovery_sources()
-trusted_discovered_record()
-recovery_curl_attempts()
-```
-
----
-
-# 75. v7.0.3 Test27 — Three Unused Aliases / Constants
-
-The three approved unused compatibility aliases/constants were removed along with the ten dead helpers.
-
-The review confirmed no remaining references to those symbols, including:
-
-- runtime source;
-- generated templates;
-- string-based lookups.
-
-This is the correct standard for dead-code removal.
-
----
-
-# 76. v7.0.3 Test27 — Generated Repeater Definition Cleanup
-
-Test27 also removed an earlier redundant generated Repeater definition so the generated output contained only the active integrity-aware implementation.
-
-The review confirmed exactly one active:
-
-```text
-_write_platform_helpers_after_refresh()
-```
-
-definition in the generated Repeater path.
-
----
-
-# 77. v7.0.3 Test27 — Historical Wording Cleanup
-
-Stale internal historical wording/comments were removed where they no longer described the current implementation.
-
-The goal was to stop old test/build references from misleading future source review.
-
-This did not justify changing active logic.
-
----
-
-# 78. v7.0.3 Test27 — Windows Cleanup `finally`
-
-A Windows command cleanup path was moved into:
-
-```text
-finally
-```
-
-so cleanup would occur reliably even when the surrounding operation exited abnormally.
-
-This was a concrete lifecycle robustness fix rather than stylistic refactoring.
-
----
-
-# 79. v7.0.3 Test27 — Release-Candidate Result
-
-The review reported:
-
-```text
-No release-blocking defect found
-```
-
-and:
-
-```text
-test27 supersedes test26 as the current release candidate
-```
-
-The narrow source review, generated-artifact comparisons, targeted controls, and full Windows self-test passed.
-
----
-
-# 80. v7.0.3 Test27 — Behavior-Preservation Result
-
-The review confirmed:
-
-- the ten approved functions were removed;
-- the three aliases/constants were removed;
-- no references remained;
-- active migration/recovery functions were text-identical;
-- generated Repeater active implementation was unchanged;
-- no unaccounted executable change was found.
-
-This is an example of high-confidence safe cleanup.
-
----
-
-# 81. v7.0.3 Test28 — Final Presentation Cleanup
-
-Test28 was the final presentation-only cleanup candidate in the Build 262 line.
-
-Its change suppressed zero-count discovered-package sections and summary lines based on actual record counts.
-
-The intent was:
-
-```text
-do not print empty discovered-package sections
-```
-
-while preserving:
-
-```text
-manifests
-recovery state
-integrity behavior
-serving behavior
-```
-
----
-
-# 82. v7.0.3 Test28 — No Trust-Logic Change
-
-Test28 was deliberately not a new functional recovery revision.
-
-It was scoped as:
-
-```text
-presentation-only
-```
-
-The public release remains:
-
-```text
-7.0.3 (262)
-```
-
-rather than exposing `test28` as a public version.
-
----
-
-# 83. Test-Number Comment Review
-
-The final cleanup phase also reviewed source comments and internal test-number references such as:
-
-```text
-test4
-test62
-test64
-test20–test28
-```
-
-The goal was to remove stale development archaeology from active user-facing/generated code where it no longer provided engineering value.
-
-Historical context belongs here in Developer Notes instead.
-
----
-
-# 84. Why Test History Is Kept Here
-
-Internal test numbers are useful to developers because they answer:
-
-```text
-When was this defect introduced?
-Which candidate first fixed it?
-Which candidate was only presentation cleanup?
-Which generated artifacts changed?
-```
-
-They are not useful to ordinary users trying to run the project.
-
-This page keeps those two audiences separate.
-
----
-
-# 85. Codex Review Role
-
-External automated review was used repeatedly as a second engineering pass.
-
-Useful Codex tasks included:
-
-- narrow source inspection;
-- generated-artifact comparison;
-- regression review;
-- dead-code search;
-- Pylint/static-analysis review;
-- state-consistency reasoning.
-
-Codex findings were treated as evidence to evaluate, not unquestionable authority.
-
----
-
-# 86. Review Calibration
-
-A review was accepted only when its reasoning matched the actual implementation.
-
-If the review claimed, for example:
-
-```text
-partials are never resumed
-```
-
-when the code clearly supported resumable nonempty partials, the conclusion was not accepted even if the overall verdict was favorable.
-
-Correct reasoning matters.
-
----
-
-# 87. Concrete Findings vs. Speculation
-
-A high-value finding has:
-
-```text
-specific code path
-+
-specific state
-+
-specific failure consequence
-```
-
-Example:
-
-```text
-first manifest write succeeds
-second fails
-retry trusts first side
-Error.txt becomes fixed
-Verifier later fails
-```
-
-That is actionable.
-
-By contrast:
-
-```text
-maybe this could be unsafe somehow
-```
-
-is not enough for release-candidate churn.
-
----
-
-# 88. Source Review Standard
-
-A strong review should identify:
-
-- exact function;
-- exact branch;
-- exact state transition;
-- exact affected generated artifact;
-- exact user-visible consequence.
-
-This makes fixes smaller and tests more targeted.
-
----
-
-# 89. Runtime Reproduction Standard
-
-Where practical, source-established findings should be reproduced safely in:
-
-```text
-temporary directories
-temporary manifests
-controlled partial files
-isolated test repositories
-```
-
-Production state should not be intentionally corrupted to prove a defect.
-
----
-
-# 90. Control-Test Standard
-
-Every negative reproducer should ideally have a control.
-
-Example:
-
-```text
-replaced manifest → rejected
-unchanged manifest → accepted
-```
-
-This proves the test itself is valid.
-
----
-
-# 91. Self-Test as Release Gate
-
-The full Creator self-test is a release gate.
-
-A narrow fix is not enough.
-
-After targeted tests pass:
-
-```text
-run full self-test
-```
-
-to ensure no neighboring behavior regressed.
-
----
-
-# 92. Expected-Rejection Test Philosophy
-
-The project explicitly tests that bad state is refused.
-
-Examples:
-
-- wrong SHA-256;
-- stale manifest;
-- invalid route;
-- malformed recovery state.
-
-A correct rejection should be reported clearly as:
-
-```text
-expected REJECTED behavior
-```
-
-rather than a generic failure.
-
----
-
-# 93. Full Windows Self-Test
-
-Windows has been one of the main full-system validation environments.
-
-The self-test covers a broad sequence including:
-
-- generated artifacts;
-- manifest/database state;
-- Downloader;
-- Verifier;
-- Repeater;
-- route ownership;
-- certificate behavior;
-- expected rejection paths.
-
----
-
-# 94. Linux Audit
-
-Linux review includes both runtime behavior and static analysis.
-
-Important Linux-specific concerns include:
-
-- `python3`;
-- `sudo` ordering;
-- trust-store refresh;
-- privilege drop;
-- shell launchers;
-- path/case behavior.
-
----
-
-# 95. macOS Audit
-
-macOS review includes:
-
-- `.command` launchers;
-- certificate trust;
-- platform authorization;
-- Python path;
-- local routing;
-- generated runtime behavior.
-
-Cross-platform claims should be based on actual platform tests.
-
----
-
-# 96. Inventory Accounting
-
-The project distinguishes several counts.
-
-Examples include:
-
-```text
-logical inventory references
-exact URL owners
-route aliases
-unique physical files
-```
-
-These are not interchangeable.
-
-Different development snapshots have reported different totals as the inventory evolved.
-
----
-
-# 97. Build 262 Inventory Growth
-
-Later Build 262 development grew beyond the earlier 777/606 snapshot used in portions of the self-test history.
-
-A later inventory review reported approximately:
-
-```text
-1099 logical references
-1039 unique exact URL owners
-927 physical files
-60 duplicate routes
-112 route aliases
-```
-
-These are engineering-state counts, not permanent architectural constants.
-
----
-
-# 98. Why Inventory Counts Change
-
-Counts can change because of:
-
-- new discovered assets;
-- aliases;
-- newly modeled routes;
-- application coverage;
-- duplicate-route accounting corrections.
-
-A count change is not automatically a regression.
-
-The underlying relationship must be understood.
-
----
-
-# 99. Video 1.7.0 Example
-
-A later inventory review reported Video 1.7.0 coverage with approximately:
-
-```text
-322 logical routes
-321 physical files
-```
-
-including a legitimate HTTP+HTTPS twin for `slp26.zip`.
-
-This illustrates why logical route count can exceed unique file count.
-
----
-
-# 100. Sharpen `slp26.zip`
-
-Sharpen/legacy behavior demonstrated that:
-
-```text
-HTTP request
-```
-
-and:
-
-```text
-HTTPS twin
-```
-
-can legitimately refer to the same physical content.
-
-The project records the alias relationship rather than storing duplicate bytes unnecessarily.
-
----
-
-# 101. Alias Counting Defects
-
-Alias accounting has been a recurring engineering concern because:
-
-```text
-logical routes
-```
-
-can be mistaken for:
-
-```text
-unique physical files
-```
-
-Tests explicitly validate that those metrics remain separate.
-
----
-
-# 102. Manifest Migration
-
-Migration preserves valid prior state across Creator revisions.
-
-It must avoid both:
-
-```text
-dropping valid discoveries
-```
-
-and:
-
-```text
-blindly trusting stale/incompatible state
-```
-
-Migration is therefore a validation process, not just a copy operation.
-
----
-
-# 103. Migration Functions
-
-Important active recovery/migration functions have included:
-
-```text
-sync_recovered_assets_report_from_server_assets()
-record_recovered_discovery_sources()
-trusted_discovered_record()
-recovery_curl_attempts()
-```
-
-Late cleanup work specifically preserved these active paths.
-
----
-
-# 104. Migration Direction Matters
-
-The project has had to reason carefully about:
-
-```text
-Server Assets → discovery synchronization
-```
-
-and:
-
-```text
-Discovered Assets → server reconciliation
-```
-
-A migration path that only reconciles one direction can leave partial state unresolved.
-
-This is why cross-manifest verification remains necessary.
-
----
-
-# 105. Error Reporting vs. Mutation
-
-A core engineering separation is:
-
-```text
-report what is wrong
-```
-
-versus:
-
-```text
-mutate trusted state
-```
-
-The Verifier should primarily report.
-
-The Downloader repairs file content.
-
-The Creator reconciles trusted metadata.
-
-The Repeater observes runtime requests.
-
-Keeping these roles separate makes defects easier to reason about.
-
----
-
-# 106. Repair-State Architecture
-
-The repair workflow can be summarized as:
-
-```text
-Verifier detects
-      ↓
-repair report
-      ↓
-Downloader repair processing
-      ↓
-Verifier confirms
-```
-
-The project does not rely on one program both changing and unilaterally certifying all state.
-
----
-
-# 107. Local HTTPS Trust Boundary
-
-Certificate trust and repository trust are separate.
-
-A successful TLS handshake proves:
-
-```text
-local transport accepted
-```
-
-not:
-
-```text
-model bytes are valid
-```
-
-Likewise, a verified model cannot be served over HTTPS if certificate trust is broken.
-
----
-
-# 108. Route Security Boundary
-
-The Repeater should not expose every filesystem path under a served root.
-
-Instead:
-
-```text
-manifest/route ownership
-```
-
-decides what is reachable.
-
-This is why deny-by-default testing is important.
-
----
-
-# 109. Backing-File Probe Tests
-
-Late Sharpen tests specifically verified that direct backing-file URLs returned:
-
-```text
-404
-```
-
-while intended authorized routes still returned:
-
-```text
-200
-```
-
-This proves that storage layout and network-visible route layout are distinct.
-
----
-
-# 110. Runtime State Should Be Serializable
-
-Where recovery learns new state, that state should survive:
-
-- Creator rerun;
-- process restart;
-- platform restart;
-- upgrade migration.
-
-If a discovery only lives in memory, it is not durable repository state.
-
----
-
-# 111. Deterministic Generation
-
-Stable generation is valuable for release review.
-
-Equivalent input state should produce semantically equivalent:
-
-- manifests;
-- generated tools;
-- route tables.
-
-Unexpected drift can reveal:
-
-- nondeterministic ordering;
-- stale state;
-- unintended source changes.
-
----
-
-# 112. Generated Comments Matter
-
-A comment in the Creator can still become runtime artifact text if it lives inside a source template.
-
-Therefore:
-
-```text
-comment-only Creator diff
-```
-
-does not automatically imply:
-
-```text
-generated artifacts unchanged
-```
-
-Artifact comparison resolves that question.
-
----
-
-# 113. Public vs. Internal Terminology
-
-Stable user-facing terminology uses architectural terms such as:
-
-```text
-Build 262
-Manifest Index
-Server Assets
-Discovered Assets
-Verifier
-Repeater
-```
-
-Internal archaeology such as:
-
-```text
-test62
-test20
-fix21
-linux-fix
-```
-
-belongs in developer notes or archived review material.
-
----
-
-# 114. Source Cleanup Standard
-
-Before deleting a function as dead code, verify:
-
-- no direct calls;
-- no indirect references;
-- no string-based lookup;
-- no embedded-template usage;
-- no generated output dependency.
-
-Only then remove it.
-
----
-
-# 115. Duplicate-Definition Cleanup Standard
-
-Before removing an apparent duplicate:
-
-1. determine whether both are in the same runtime namespace;
-2. determine whether one is inside generated source text;
-3. determine whether later definition intentionally overrides earlier one;
-4. compare generated output after removal.
-
-This avoids deleting legitimate template/runtime distinctions.
-
----
-
-# 116. Windows CMD Cleanup Standard
-
-Temporary shell/cmd resources should be cleaned even when an operation exits through an exceptional path.
-
-Moving cleanup into:
-
-```text
-finally
-```
-
-is appropriate when the missing cleanup is concrete and reproducible.
-
----
-
-# 117. Interrupt Handling Standard
-
-`Ctrl+C` is not an ordinary network failure.
-
-The program should preserve interruption semantics:
-
-```text
-interrupted
-      ↓
-stop retry/fallback
-      ↓
-return interrupt exit status
-```
-
-Do not swallow user interruption and continue recovery as though nothing happened.
-
----
-
-# 118. Exit Status 130
-
-The conventional interrupt result used in the relevant path is:
+The conventional process result used by the relevant paths is:
 
 ```text
 130
 ```
 
-The test26 work ensured the outer flow preserved that signal instead of converting it into ordinary failure handling.
+Swallowing the interruption and continuing recovery would violate user intent.
 
 ---
 
-# 119. Recovery Fallback Suppression
+# 51. Deterministic Generation
 
-After a real user interrupt:
+Equivalent input state should produce semantically equivalent generated output.
+
+Important watched state includes:
+
+* manifests;
+* Manifest Index;
+* generated programs;
+* route tables;
+* launchers;
+* selected configuration state where applicable.
+
+Unexpected drift can reveal:
+
+* unstable ordering;
+* stale migration state;
+* nondeterministic generation;
+* accidental source effects.
+
+---
+
+# 52. Generated Comments Can Matter
+
+A comment inside ordinary Creator code may be nonfunctional.
+
+A comment inside an embedded generated-source template changes the generated artifact.
+
+Therefore:
 
 ```text
-do not continue fallback attempts
+comment-only Creator diff
+≠
+guaranteed identical generated package
 ```
 
-The user explicitly requested termination.
-
-Continuing to alternate recovery paths would violate that intent.
+Artifact comparison determines the actual effect.
 
 ---
 
-# 120. Presentation-Only Revision Standard
+# 53. Generated-Program Integrity
 
-A presentation-only revision should change only:
+The generated runtime programs and launchers form a matched set.
 
-- headings;
-- spacing;
-- summary visibility;
-- wording;
-- help layout.
+Release testing can deliberately alter a copied generated program and verify that the package's integrity checks reject it.
 
-It should not change:
-
-- trust decisions;
-- file mutation;
-- route ownership;
-- manifest state.
-
-Test21/22, test4, and test28 are examples of this class.
+This provides protection against accidentally combining mismatched generated artifacts.
 
 ---
 
-# 121. Zero-Count Section Suppression
+# 54. Static Analysis
 
-Test28 refined report presentation so discovered-package sections with no records were omitted.
+Static analysis is used as a review aid rather than a release scorecard.
 
-This reduces noise while keeping the underlying data model unchanged.
+Findings can represent:
 
-Engineering principle:
+* concrete defects;
+* platform-analysis false positives;
+* accepted complexity;
+* stale suppressions;
+* behavior-preserving cleanup opportunities.
+
+Therefore:
 
 ```text
-empty UI section
+lint warning
+≠
+demonstrated runtime defect
 ```
 
-does not need to be printed if it communicates no state.
+and:
+
+```text
+perfect lint score
+≠
+runtime correctness proof
+```
+
+Context matters.
 
 ---
 
-# 122. Help Output Engineering
+# 55. Complexity vs. Auditability
 
-The project’s CLI/help output evolved toward compact aligned command maps.
+Some integrity-sensitive code naturally contains more branches than ordinary application code.
 
-Important distinction:
+Refactoring solely to reduce complexity metrics can make trust decisions harder to inspect.
 
-```text
-public Python options
-```
-
-versus:
+A complexity warning should therefore be evaluated against:
 
 ```text
-internal BAT/SH/helper arguments
+readability
+auditability
+correctness
+actual defect risk
 ```
 
-Internal helper switches are not part of the public CLI unless they are intentionally supported.
+rather than the metric alone.
 
 ---
 
-# 123. Unknown Options
+# 56. Dead-Code Removal Standard
 
-Where obsolete/unsupported CLI options are rejected, the behavior should remain explicit rather than silently accepting meaningless flags.
+Before removing a function as unused, verify:
 
-Exit behavior such as code `2` can be appropriate for invalid argument usage.
+* no direct calls exist;
+* no indirect references exist;
+* no string-based lookup exists;
+* no generated template uses it;
+* no emitted artifact depends on it.
 
----
-
-# 124. Release Notes Should Match Behavior
-
-Historical review repeatedly corrected wording that overstated or misstated what the code actually did.
-
-Examples include ensuring that documentation accurately describes:
-
-- resume behavior;
-- repair-only downloads;
-- redirect policy;
-- partial retention;
-- hash validation.
-
-Documentation accuracy is part of release quality.
+Only then is removal safely classified as dead-code cleanup.
 
 ---
 
-# 125. Security Claims Must Be Specific
+# 57. Review Calibration
 
-Avoid vague claims such as:
+External or automated review is useful as a second engineering pass, but its reasoning must match the implementation.
 
-```text
-secure against all filesystem attacks
-```
+A favorable conclusion based on an incorrect assumption is not strong evidence.
 
-Prefer precise claims:
+For example, if a review claims:
 
 ```text
-partial promotion checks descriptor/path identity and rejects link-like paths in covered code paths
+partials are never resumed
 ```
 
-Specific claims can be tested.
+while the actual Downloader contains supported resume behavior, the review must be corrected even if its overall verdict is positive.
+
+The quality of the reasoning matters as much as the conclusion.
 
 ---
 
-# 126. “No Defect Found” Means What It Says
+# 58. Concrete Findings vs. Speculation
 
-A clean review means:
-
-```text
-no concrete defect established in the reviewed scope
-```
-
-It does not mean:
+A high-value defect report contains:
 
 ```text
-formal proof of zero bugs
+specific code path
++
+specific starting state
++
+specific transition
++
+specific failure
++
+specific consequence
 ```
 
-This distinction is important in release notes.
+For example:
+
+```text
+first related state write succeeds
+second write fails
+retry trusts surviving side
+unresolved entry becomes fixed
+Verifier later detects inconsistency
+```
+
+That is actionable.
+
+A vague statement that something "might possibly be unsafe" is not enough by itself to justify release-candidate churn.
 
 ---
 
-# 127. Release Candidate Freeze
+# 59. Reproduction Standard
 
-When:
+Where practical, suspected defects should be reproduced using isolated state such as:
 
-- targeted controls pass;
-- self-test passes;
-- generated artifacts match expectations;
-- no concrete blocker remains;
+```text
+temporary directories
+temporary manifests
+temporary partial files
+synthetic servers
+copied repositories
+controlled route fixtures
+```
 
-the correct action is often:
+The only verified production repository should not be intentionally corrupted merely to prove a hypothesis.
+
+---
+
+# 60. Control Tests
+
+A negative reproducer should have a valid control whenever practical.
+
+Example:
+
+```text
+manifest substituted
+      ↓
+REJECTED
+```
+
+paired with:
+
+```text
+manifest unchanged
+      ↓
+ACCEPTED
+```
+
+This establishes that the reproducer is exercising the intended condition instead of failing for an unrelated reason.
+
+---
+
+# 61. Expected Rejection
+
+Testing is not complete if only valid state is exercised.
+
+The project intentionally supplies invalid states such as:
+
+* wrong SHA-256;
+* malformed manifest;
+* unsafe recovery state;
+* unauthorized route;
+* altered generated program.
+
+Correct rejection is a passing test condition.
+
+This verifies that the trust boundary rejects bad state instead of only proving that good state works.
+
+---
+
+# 62. Role Separation
+
+Keeping responsibilities distinct makes failures easier to reason about.
+
+```text
+Creator
+→ defines/reconciles expected metadata state
+
+Downloader
+→ mutates physical asset state
+
+Verifier
+→ independently reports final integrity
+
+Repeater
+→ serves known routes and observes unknown requests
+
+Error/report files
+→ communicate workflow state
+```
+
+No report should silently become a substitute for the trust authority belonging to another layer.
+
+---
+
+# 63. Migration Is Validation
+
+Migration across Creator revisions must balance two requirements:
+
+```text
+do not lose valid preserved state
+```
+
+and:
+
+```text
+do not blindly trust stale state
+```
+
+Migration therefore includes validation and reconciliation rather than simply copying old files forward.
+
+This is especially important for discovered and server-visible asset state.
+
+---
+
+# 64. Migration Direction Matters
+
+State synchronization is not automatically symmetric.
+
+Reasoning must distinguish:
+
+```text
+server state → discovered state
+```
+
+from:
+
+```text
+discovered state → server state
+```
+
+A system that repairs only one direction can leave the repository partially reconciled.
+
+Cross-manifest validation is therefore still necessary after migration.
+
+---
+
+# 65. Runtime State Must Be Durable
+
+A discovery that exists only in process memory is not durable repository state.
+
+Validated runtime discoveries should survive:
+
+* Creator rerun;
+* Repeater restart;
+* operating-system restart;
+* release migration;
+* repository backup/restore.
+
+Persistent manifests and recovery state provide that continuity.
+
+---
+
+# 66. Reporting vs. Trusted-State Mutation
+
+One engineering principle is to separate:
+
+```text
+report what is wrong
+```
+
+from:
+
+```text
+change trusted state
+```
+
+This prevents diagnostic code from silently becoming mutation authority.
+
+It also makes recovery failures easier to audit.
+
+---
+
+# 67. Documentation Must Match the Code
+
+Release documentation should describe actual behavior rather than the intention behind an older implementation.
+
+Areas that have historically required precise wording include:
+
+* partial resume;
+* repair-only behavior;
+* route ownership;
+* source mapping;
+* integrity validation;
+* recovery state;
+* filesystem protections.
+
+Documentation drift is an engineering defect when it causes users or maintainers to reason incorrectly about the implementation.
+
+---
+
+# 68. Public and Engineering Documentation
+
+The public operational pages should explain:
+
+```text
+what the project does
+how to use it
+what trust guarantees apply
+```
+
+Developer notes should explain:
+
+```text
+why the architecture exists
+what defect classes shaped it
+how changes are reviewed
+what invariants must survive future work
+```
+
+Development chronology should remain in archived source/review material rather than making the active wiki depend on temporary candidate names.
+
+---
+
+# 69. Developer Workflow for a New Finding
+
+When investigating a new issue:
+
+```text
+1. Preserve exact source and generated artifacts.
+2. Preserve relevant manifests/reports.
+3. Establish the actual failure.
+4. Identify the affected trust boundary.
+5. Build the smallest safe reproducer.
+6. Add a valid control.
+7. Apply the narrowest correct fix.
+8. Rerun the reproducer.
+9. Rerun neighboring controls.
+10. Run the full self-test.
+11. Compare generated artifacts.
+12. Promote only when the result is clean.
+```
+
+---
+
+# 70. Recovery Defect Capture
+
+For recovery problems, preserve:
+
+* Error.txt entry;
+* original request URL;
+* actual retrieval URL;
+* partial-file state;
+* expected and actual hash/size;
+* Discovered Assets state;
+* Server Assets state;
+* Manifest Index state;
+* retry behavior;
+* final Verifier result.
+
+Recovery defects are often state-machine defects, so the complete state transition matters.
+
+---
+
+# 71. Manifest Defect Capture
+
+For manifest problems, preserve:
+
+* Manifest Index;
+* expected digest;
+* exact validated bytes;
+* exact parser input;
+* path/replacement timing;
+* cross-manifest relationships;
+* final trusted state.
+
+For replacement races, use isolated temporary manifests rather than production state.
+
+---
+
+# 72. Downloader Defect Capture
+
+For Downloader issues, preserve:
+
+* logical source;
+* actual retrieval source;
+* redirect behavior;
+* expected size;
+* expected SHA-256;
+* partial size/provenance;
+* filesystem object identity where relevant;
+* transfer backend;
+* promotion result;
+* cleanup result;
+* final installed hash.
+
+This distinguishes network, integrity, and filesystem-mutation failures.
+
+---
+
+# 73. Repeater Defect Capture
+
+For Repeater problems, preserve:
+
+* protocol;
+* TLS/SNI hostname;
+* Host header;
+* request path;
+* expected route mapping;
+* actual status code;
+* physical backing relationship;
+* concurrent connection context where relevant.
+
+A route problem cannot be diagnosed reliably from the filename alone.
+
+---
+
+# 74. Certificate Defect Capture
+
+For certificate problems, preserve:
+
+* operating system;
+* certificate validity times;
+* EKU;
+* requested hostname;
+* SNI hostname;
+* certificate actually presented;
+* local trust status;
+* privilege/elevation sequence;
+* launcher result.
+
+TLS failures can originate from several independent layers.
+
+---
+
+# 75. Portability Defect Capture
+
+For platform-specific failures, record:
+
+```text
+OS and version
+Python version
+architecture
+shell
+filesystem
+privilege context
+exact command
+generated launcher used
+```
+
+A portability fix should remain scoped to the actual platform difference where possible.
+
+---
+
+# 76. Preserve Exact Source Identity
+
+When several engineering candidates have similar filenames, preserve the SHA-256 of the Creator source being reviewed.
+
+This makes it possible to establish exactly which bytes produced a result.
+
+A Creator source hash is an engineering identifier.
+
+It should not be confused with authoritative model-file integrity metadata.
+
+---
+
+# 77. Separate Stable and Destructive Test State
+
+A practical engineering layout keeps separate areas for:
+
+```text
+stable repository
+development source
+temporary test repositories
+generated-artifact comparisons
+audit results
+```
+
+Destructive testing should not occur against the only trusted copy of a large offline repository.
+
+---
+
+# 78. Release Freeze
+
+Once:
+
+* targeted regressions pass;
+* controls pass;
+* full self-test passes;
+* generated artifacts match expectations;
+* native platform-sensitive checks are complete;
+* no concrete release blocker remains;
+
+continued speculative editing can reduce rather than increase release confidence.
+
+At that point:
 
 ```text
 freeze
 ```
 
-rather than search indefinitely for speculative changes.
+is a valid engineering decision.
 
 ---
 
-# 128. Why Freeze Discipline Matters
+# 79. Future Recovery Invariant
 
-Continuous late-stage edits increase risk of:
-
-- regressions;
-- documentation drift;
-- test instability;
-- accidental behavior changes.
-
-Release confidence can decrease if the candidate never stops moving.
-
----
-
-# 129. Build 262 Final Engineering Position
-
-The Build 262 line reached a state where:
-
-- known concrete integrity defects had narrow fixes;
-- recovery state consistency was strengthened;
-- partial provenance was hardened;
-- TOCTOU was addressed;
-- deny-by-default serving was tested;
-- dead Creator code was removed safely;
-- generated Repeater ambiguity was cleaned up;
-- presentation-only cleanup was separated from logic.
-
-The public package is therefore documented simply as:
-
-```text
-7.0.3 (262)
-```
-
----
-
-# 130. Developer Workflow for a New Finding
-
-When a new issue is reported:
-
-```text
-1. Preserve exact source/build
-2. Preserve manifests/reports
-3. Reproduce or establish from source
-4. Identify trust boundary affected
-5. Create narrow reproducer
-6. Add a valid control
-7. Fix smallest possible area
-8. Rerun reproducer
-9. Rerun neighboring tests
-10. Run full self-test
-11. Compare generated artifacts
-12. Promote only if clean
-```
-
----
-
-# 131. Developer Workflow for Recovery Defects
-
-For a recovery defect, capture:
-
-- Error.txt entry;
-- original request URL;
-- selected recovery URL;
-- partial-file state;
-- Discovered Assets record;
-- Server Assets record;
-- physical file hash/size;
-- retry behavior;
-- final Verifier result.
-
-Recovery bugs are often state-machine bugs, so complete state matters.
-
----
-
-# 132. Developer Workflow for Manifest Defects
-
-Capture:
-
-- Manifest Index;
-- authenticated hash;
-- exact manifest bytes;
-- replacement timing;
-- parser input;
-- resulting trusted state.
-
-For TOCTOU work, use temporary files.
-
----
-
-# 133. Developer Workflow for Downloader Defects
-
-Capture:
-
-- original source;
-- redirect chain;
-- partial provenance;
-- expected size;
-- expected SHA-256;
-- actual size/hash;
-- retry/pass number;
-- final promotion result.
-
----
-
-# 134. Developer Workflow for Repeater Defects
-
-Capture:
-
-- protocol;
-- SNI host;
-- Host header;
-- path;
-- expected route owner;
-- actual response code;
-- backing-file relationship;
-- concurrent request context if relevant.
-
----
-
-# 135. Developer Workflow for Certificate Defects
-
-Capture:
-
-- OS;
-- certificate validity times;
-- EKU;
-- install status;
-- trust-store result;
-- SNI hostname;
-- actual certificate presented;
-- launcher privilege sequence.
-
----
-
-# 136. Developer Workflow for Portability Defects
-
-Capture:
-
-- OS/version;
-- Python version;
-- architecture;
-- shell;
-- privilege context;
-- filesystem;
-- exact command.
-
-A portability fix should remain narrow to the platform behavior when possible.
-
----
-
-# 137. Regression-Test Naming
-
-Prefer behavior-based names such as:
-
-```text
-recovery repairs missing Server Assets after first-write-only failure
-```
-
-rather than:
-
-```text
-test 7
-```
-
-Internal test numbers can remain useful for chronology, but descriptive behavior is better for long-term maintenance.
-
----
-
-# 138. Bug Report Quality
-
-A strong internal report includes:
-
-```text
-Build:
-Source SHA-256:
-Generated artifact:
-Platform:
-Python:
-Initial state:
-Reproduction:
-Expected:
-Actual:
-Control:
-Impact:
-```
-
-This makes review much faster.
-
----
-
-# 139. Preserve Source Hashes
-
-When several candidate files have similar names, record the source SHA-256.
-
-This establishes exactly which file was reviewed.
-
-Source hashes are engineering identifiers, not model-asset authenticity data.
-
----
-
-# 140. Keep Stable and Test Trees Separate
-
-A recommended engineering layout is conceptually:
-
-```text
-stable
-development
-test-repositories
-generated-artifacts
-audit-results
-```
-
-Do not run destructive integrity tests against the only verified repository.
-
----
-
-# 141. Temporary Test Directories
-
-Use temporary directories for:
-
-- TOCTOU replacement;
-- malformed manifests;
-- partial-commit simulation;
-- fake backing files;
-- route denial probes.
-
-Temporary isolation improves reproducibility and cleanup.
-
----
-
-# 142. Back Up Before Destructive Testing
-
-Before intentionally corrupting a full working repository:
-
-```text
-Verifier PASS
-      ↓
-backup
-      ↓
-test
-```
-
-Prefer smaller isolated fixtures where possible.
-
----
-
-# 143. Release Artifact Archive
-
-For major milestones, preserve:
-
-- Creator source;
-- generated Downloader;
-- generated Verifier;
-- generated Repeater;
-- manifests;
-- self-test logs;
-- audit notes.
-
-This makes future regression archaeology much easier.
-
----
-
-# 144. Public Changelog vs. Engineering Archive
-
-The public changelog should answer:
-
-```text
-What changed for users and trust behavior?
-```
-
-Engineering notes should answer:
-
-```text
-Which candidate changed it?
-What defect was reproduced?
-What tests proved the fix?
-```
-
-This page serves the second purpose.
-
----
-
-# 145. Future Build Guidance
-
-For any future Build 263+ work:
-
-- preserve Build 262 behavior by default;
-- only change code for a demonstrated need;
-- keep recovery and two-manifest invariants explicit;
-- keep partial provenance safe;
-- keep manifest loading authenticated;
-- keep Downloader and Verifier roles separate;
-- keep route ownership deny-by-default;
-- test platform-specific privilege paths;
-- document public behavior without leaking unnecessary internal test labels.
-
----
-
-# 146. Future Recovery Invariant
-
-Any new recovery feature should satisfy:
+Any new recovery behavior should preserve:
 
 ```text
 observation
       ↓
-approved source
+approved source relationship
       ↓
 safe acquisition
       ↓
-integrity
+integrity measurement
       ↓
 provenance
       ↓
 manifest reconciliation
       ↓
-Verifier PASS
+independent verification
 ```
 
-Do not shortcut the chain.
+Do not shortcut the chain merely because a file became available.
 
 ---
 
-# 147. Future Manifest Invariant
+# 80. Future Manifest Invariant
 
-Any new manifest format should preserve:
+Any future manifest format should preserve:
 
 ```text
-authenticate bytes
+establish expected identity
       ↓
-parse same bytes
+validate exact bytes
+      ↓
+parse those same bytes
       ↓
 validate relationships
       ↓
-only then trust
+only then trust records
 ```
 
 ---
 
-# 148. Future Route Invariant
+# 81. Future Partial Invariant
 
-Any new route family should preserve:
+Any resume optimization must establish that retained bytes remain compatible with the object currently being acquired.
+
+Speed or bandwidth savings do not override provenance.
+
+---
+
+# 82. Future Filesystem Invariant
+
+Any new write, promotion, or cleanup path should ask:
 
 ```text
-explicit host/protocol/path ownership
+What object was validated?
+
+What object is being modified now?
+
+Can the pathname have changed?
+
+Can a link/junction redirect the operation?
+
+Can an unrelated object inherit mutation authority?
 ```
 
-and deny unlisted backing files by default.
+Final SHA-256 checking does not replace safe filesystem mutation.
 
 ---
 
-# 149. Future Partial Invariant
+# 83. Future Route Invariant
 
-Any new resume optimization must prove:
+Any new route family should preserve explicit ownership.
 
-```text
-existing partial belongs to current source/object
-```
+Ordinary protocol compatibility should be modeled deliberately.
 
-before appending bytes.
+Special protocol restrictions should remain explicit.
 
-Speed cannot override provenance.
+Unlisted physical backing files should remain unavailable by default.
 
 ---
 
-# 150. Future Certificate Invariant
+# 84. Future Certificate Invariant
 
 Certificate changes should preserve:
 
-- user consent;
-- least privilege;
-- correct EKU;
-- hostname/SNI correctness;
-- clean current-state detection.
+* user consent;
+* least privilege;
+* correct hostname behavior;
+* correct EKU;
+* current-state detection;
+* platform-specific trust verification.
 
 ---
 
-# 151. Future Testing Invariant
+# 85. Future Selection Invariant
 
-Every concrete defect fixed should leave behind:
+Any expansion of install selection should preserve:
 
 ```text
-a regression test
+full inventory remains valid
++
+selection schema remains validated
++
+Downloader and Verifier agree
++
+mandatory recovery state remains enabled
++
+selected assets use unchanged integrity rules
 ```
 
-or at least a reproducible targeted control that future revisions can rerun.
+Selection is an installation policy, not an integrity bypass.
 
 ---
 
-# 152. Engineering Principles Summary
+# 86. Future Testing Invariant
+
+A concrete defect that is fixed should leave behind either:
 
 ```text
-1. Preserve working behavior by default.
-2. Fix only concrete defects.
-3. Prefer narrow fixes.
+automated regression coverage
+```
+
+or:
+
+```text
+a reproducible targeted control
+```
+
+that can be repeated against future revisions.
+
+The best long-term result of finding a defect is not only correcting it once, but making recurrence easier to detect.
+
+---
+
+# 87. Engineering Principles Summary
+
+```text
+1. Preserve correct working behavior by default.
+
+2. Require concrete evidence before functional changes.
+
+3. Prefer the narrowest correct fix.
+
 4. Treat generated artifacts as first-class code.
-5. Authenticate the exact bytes that are used.
-6. Keep recovery state coherent across manifests.
+
+5. Validate the exact bytes that are consumed.
+
+6. Keep physical and manifest recovery state coherent.
+
 7. Never equate Found with Fixed.
-8. Preserve provenance.
-9. Never resume incompatible partials blindly.
-10. Keep route ownership deny-by-default.
-11. Keep SNI connection-local.
-12. Separate Downloader mutation from Verifier confirmation.
-13. Distinguish public release numbers from internal tests.
-14. Validate cleanup with artifact comparison.
-15. Freeze when no release blocker remains.
+
+8. Preserve truthful provenance.
+
+9. Never resume incompatible partial state blindly.
+
+10. Treat filesystem object identity as a trust boundary.
+
+11. Bind writes and cleanup to intended managed objects where applicable.
+
+12. Bound network acquisition by known resource expectations.
+
+13. Keep storage layout separate from route authority.
+
+14. Keep SNI state connection-local.
+
+15. Separate local serving compatibility from upstream acquisition policy.
+
+16. Keep Downloader mutation separate from Verifier confirmation.
+
+17. Validate selection state without weakening asset integrity.
+
+18. Test platform-specific behavior on the relevant platform.
+
+19. Compare generated artifacts after Creator changes.
+
+20. Freeze a release when no concrete blocker remains.
 ```
 
 ---
 
-# 153. Build 262 Internal Timeline Summary
-
-| Internal phase | Main engineering focus |
-| --- | --- |
-| **test24** | Alias-count correction / early RC accounting |
-| **test32** | Strong-ETag resume handling |
-| **test33** | Error.txt resource limits |
-| **test34** | ZIP resource limits |
-| **test39–40** | Deep recovery/resume/manifests review |
-| **test44 review** | Audit-calibration correction |
-| **test4** | Presentation-only `--help` cleanup |
-| **test20** | Final RC-series baseline |
-| **test21–22** | Presentation-only cleanup |
-| **test23–24** | Self-Test cleanup |
-| **test25** | Deny-by-default coverage + Sharpen preservation |
-| **test26** | Ctrl+C / interrupt recovery fix |
-| **test27** | Dead-code, generated Repeater, historical wording, `finally` cleanup |
-| **test28** | Final presentation-only zero-count output cleanup |
-
-The stable public release identity remains:
-
-```text
-7.0.3 (262)
-```
-
----
-
-# 154. Final Release-Engineering Checklist
+# 88. Release-Engineering Checklist
 
 Before freezing a future release:
 
-- [ ] exact source identified;
-- [ ] source compiles;
-- [ ] generated programs compile;
-- [ ] `tabnanny` passes;
-- [ ] static-analysis findings classified;
-- [ ] no unexplained executable diff;
-- [ ] manifests authenticate correctly;
-- [ ] TOCTOU control passes;
-- [ ] Downloader valid/invalid controls pass;
-- [ ] partial provenance controls pass;
-- [ ] recovery partial-commit controls pass;
-- [ ] false-Fixed control passes;
-- [ ] Verifier cross-manifest checks pass;
-- [ ] deny-by-default route tests pass;
-- [ ] authorized legacy routes still pass;
-- [ ] HTTP/HTTPS ownership tests pass;
-- [ ] SNI tests pass;
-- [ ] certificate tests pass;
-- [ ] Windows launcher passes;
-- [ ] Linux launcher passes;
-- [ ] macOS launcher passes;
-- [ ] full Creator self-test passes;
-- [ ] generated artifacts match expectations;
-- [ ] no concrete release-blocking defect remains.
+* [ ] exact Creator source identified;
+* [ ] source compiles;
+* [ ] `tabnanny` passes;
+* [ ] generated Python programs compile;
+* [ ] generated launchers are valid;
+* [ ] no unexplained executable diff remains;
+* [ ] manifest integrity checks pass;
+* [ ] manifest replacement controls pass;
+* [ ] cross-manifest checks pass;
+* [ ] Downloader valid/invalid controls pass;
+* [ ] partial/resume controls pass;
+* [ ] filesystem path/object-identity controls pass;
+* [ ] transfer-budget controls pass;
+* [ ] recovery partial-commit controls pass;
+* [ ] false-Fixed controls pass;
+* [ ] Verifier passes;
+* [ ] route ownership controls pass;
+* [ ] unowned backing paths remain denied;
+* [ ] designated protocol-specific routes retain their restrictions;
+* [ ] SNI tests pass;
+* [ ] certificate tests pass;
+* [ ] install-selection tests pass;
+* [ ] deterministic-generation tests pass;
+* [ ] expected rejection tests pass;
+* [ ] platform-sensitive checks pass;
+* [ ] full Creator self-test passes;
+* [ ] generated artifacts match expectations;
+* [ ] no concrete release-blocking defect remains.
 
 ---
 
-# 155. Wiki Navigation
+# 89. Final Engineering Perspective
 
-This is the final page in the main wiki sequence.
+The project became substantially more complex because the engineering question changed over time.
 
-For user-facing operation, return to:
+The early question was essentially:
+
+```text
+Can these resources be hosted locally?
+```
+
+The mature questions became:
+
+```text
+Are these the correct bytes?
+
+Is this the correct logical resource?
+
+Does the metadata agree?
+
+Can interrupted recovery reconcile safely?
+
+Can a partial be resumed truthfully?
+
+Is the program still writing to the object it validated?
+
+Can an unrelated filesystem object inherit cleanup authority?
+
+Is this route actually authorized?
+
+Does the generated package remain internally consistent?
+
+Can the result be independently verified?
+```
+
+Those questions are what turned the project from a local hosting experiment into an integrity-aware offline preservation system.
+
+---
+
+# 90. Wiki Navigation
+
+For user-facing operation:
 
 **[Home / Project Overview](Home)**
 
@@ -2805,4 +1928,8 @@ For recovery:
 
 ## Next Page
 
-**[20. Project Origin](Project-Origin)**
+**[20. Project Origin & Engineering Rationale](Project-Origin-and-Engineering-Rationale)**
+
+## Return to Home
+
+**[Home / Project Overview](Home)**
