@@ -1,960 +1,796 @@
 # Dynamic Recovery & Error Discovery
 
-> The **Dynamic Recovery & Error Discovery** subsystem allows the **Topaz Offline Download Server** to learn about approved resources that were not part of the original known inventory, recover them in a controlled way, preserve their provenance, reconcile them into the manifest set, and verify the resulting repository before the resource is treated as fully integrated.
+> The **Dynamic Recovery & Error Discovery** subsystem allows the **Topaz Offline Download Server** to learn about approved resources that were not part of the original known inventory, recover them through controlled acquisition, preserve their provenance, reconcile them into persistent project state, and verify the result before the request is considered resolved.
 
-This workflow connects the **[HTTPS Server / Repeater](HTTPS-Server-and-Repeater)**, **[Offline Download Creator](Offline-Download-Creator)**, **[Downloader](Downloader)**, **[Manifests & Asset Inventory](Manifests-and-Asset-Inventory)**, and **[SHA-256 Verifier](SHA-256-Verifier)**.
+This workflow connects the **Server Repeater**, **Creator**, **Downloader**, **Manifests**, and **SHA-256 Verifier**.
+
+For the manifest roles used by recovery, see **[Manifests & Asset Inventory](Manifests-and-Asset-Inventory)**.
 
 ---
 
-# 1. Current Release Baseline
-
-This page documents dynamic recovery behavior for the current project baseline:
+# 1. Current Implementation
 
 ```text
-Topaz Offline Download Creator
-Version: 7.0.3
-Build:   262
+Topaz Offline Download Creator 7.0.3
+Build 262
 ```
 
-The recovery system is part of the main project architecture.
+Dynamic recovery is part of the normal project architecture.
 
-It is not a separate ad-hoc script or a manual file-copy procedure.
+It is not an ad-hoc file-copy procedure.
 
 ---
 
 # 2. Why Dynamic Recovery Exists
 
-The original inventory cannot always know every resource that every Topaz application version may request.
+A frozen inventory cannot always predict every resource that every application/version/feature will request.
 
-A new or previously untested application version may introduce:
+Runtime use can reveal:
 
-- a new model filename;
+- a model not present in the frozen inventory;
 - a new model revision;
-- a new hostname;
-- a new URL path;
-- a new supporting archive;
-- a new configuration resource;
-- a new redirect relationship;
-- a legacy alias not previously observed.
+- a supplemental package;
+- a support/static resource;
+- a previously unseen alias;
+- a legacy application-facing route;
+- a resource used only by a particular feature.
 
-Without recovery support, the repository would be permanently limited to only the resources known when the Creator was originally built.
-
-Dynamic recovery allows the repository to expand safely over time.
+Dynamic recovery lets the repository expand without automatically trusting every unknown request.
 
 ---
 
 # 3. Recovery Is Deliberately Controlled
 
-The project does **not** use this model:
+The project does **not** use:
 
 ```text
 unknown request
       ↓
-download whatever URL was requested
+download requested URL blindly
       ↓
-trust it immediately
+trust file immediately
       ↓
-serve it forever
+serve forever
 ```
 
-Instead, the intended flow is:
+The intended flow is:
 
 ```text
 unknown approved request
         ↓
 record unresolved state
         ↓
-Creator recovery analysis
+Creator recovery
         ↓
-select acceptable source
+validate route / host / path
         ↓
-retrieve candidate
+establish acceptable source
         ↓
-measure and validate
+acquire candidate
+        ↓
+establish byte identity
+        ↓
+validate content
         ↓
 record provenance
         ↓
-update Discovered Assets
+write correct discovered state
         ↓
-update Server Assets
+reconcile Server Assets if required
         ↓
-reconcile
+mark report Fixed
         ↓
-run Verifier
+Verifier
         ↓
-only then treat as complete
+Repeater retest
 ```
 
-This is one of the most important integrity boundaries in the project.
+Each stage has a separate purpose.
 
 ---
 
 # 4. Recovery Starts at Runtime
 
-The recovery process usually begins while the Repeater is serving a Topaz application.
-
-Normal request path:
+The normal runtime flow begins in the Repeater:
 
 ```text
-application requests resource
-        ↓
-Repeater checks known routes/assets
-        ↓
-resource found?
-   ┌────┴────┐
-   │         │
-  Yes       No
-   │         │
-   ▼         ▼
- Serve     evaluate discovery scope
+application request
+      ↓
+known owned route?
+   ┌──┴───┐
+  yes     no
+   │       │
+ serve   eligible for discovery?
+             ┌──┴───┐
+            yes     no
+             │       │
+          report    deny / ignore
 ```
 
-If the request is unknown but approved for discovery, the Repeater records it for later processing.
+Only requests inside the project's approved discovery scope are candidates for automatic recovery.
 
 ---
 
-# 5. Topaz_Offline_Download_Creator_Error.txt
+# 5. Error.txt
 
-The main unresolved-runtime bridge is:
+The main runtime recovery bridge is:
 
 ```text
 Topaz_Offline_Download_Creator_Error.txt
 ```
 
-This file can record approved requests that the Repeater could not satisfy from current known state.
+The Repeater can record approved unresolved URLs there.
 
-Its purpose is to preserve enough information for the Creator to process the request later.
+The file preserves operational evidence for the next Creator run.
 
 ---
 
-# 6. Error.txt Is a Recovery Queue, Not a Trust Database
+# 6. Error.txt Is Not a Trust Database
 
-An entry in Error.txt means:
+An entry such as:
 
 ```text
-this runtime request needs investigation/recovery
+URL : https://host/path/file
+```
+
+means:
+
+```text
+this approved runtime request remains unresolved
 ```
 
 It does **not** mean:
 
 ```text
-this resource is automatically trusted
+this URL or file is trusted
 ```
 
-Error.txt should therefore be treated as:
+Error.txt is a recovery queue/report.
 
-```text
-unresolved operational evidence
-```
+It is not:
 
-rather than:
-
-```text
-authoritative inventory
-```
-
-The Creator still has to establish the resource properly.
+- frozen inventory;
+- Discovered Inventory;
+- Discovered Assets;
+- Server Assets;
+- Manifest Index.
 
 ---
 
-# 7. Why Recovery Is Deferred to the Creator
+# 7. Error.txt Resource Limits
 
-The Repeater is intentionally not responsible for completing the entire recovery operation while the application is running.
+The current runtime/recovery path applies bounded report limits.
 
-Deferring recovery provides several advantages:
+Current limits include:
 
-- the runtime server stays simpler;
-- arbitrary remote responses are not immediately trusted;
-- provenance can be recorded cleanly;
-- source selection can be evaluated;
-- HTTP/HTTPS relationships can be handled safely;
-- manifest updates can be coordinated;
-- recovery can be retried;
-- final state can be independently verified.
+```text
+Maximum report size : 16 MiB
+Maximum URL length  : 8192 characters
+Maximum URL entries : 10000
+```
+
+These limits prevent an operational error report from becoming an unbounded ingestion channel.
+
+---
+
+# 8. Error.txt URL Validation
+
+The Creator validates recovery URLs before acting on them.
+
+Rejected input can include:
+
+- unsupported schemes;
+- unexpected ports;
+- unapproved hosts;
+- usernames/passwords in the URL;
+- query strings on original Error.txt authority requests;
+- fragments;
+- control/non-printable characters;
+- malformed URLs.
+
+A string appearing after `URL :` is not sufficient by itself.
+
+---
+
+# 9. Duplicate Error Entries
+
+The Creator deduplicates repeated unresolved URLs when reading Error.txt.
+
+Repeated application requests therefore do not need to trigger repeated acquisition attempts for the exact same unresolved URL during one recovery run.
+
+---
+
+# 10. Recovery URL vs. Delivery Capability URL
+
+The original Error.txt entry represents the application-facing authority request.
+
+It is not treated as an arbitrary signed/capability delivery URL.
+
+Validated downstream redirects can have different rules when the project has explicitly approved that delivery relationship.
+
+This keeps:
+
+```text
+original application request
+```
+
+separate from:
+
+```text
+validated delivery source
+```
+
+---
+
+# 11. Known Route Ownership Is Checked First
+
+Before treating a request as a new discovery, the Creator checks whether the path already belongs to the frozen V2 inventory.
+
+For a known V2 path:
+
+```text
+correct owner route
+      ↓
+normal known-file recovery
+```
+
+but:
+
+```text
+known path through wrong host/owner route
+      ↓
+REPORTED-REJECTED
+```
+
+A wrong route is not converted into a new alias merely because its path resembles a real known file.
+
+---
+
+# 12. REPORTED-REJECTED
+
+When an Error.txt request targets a known V2 path through a route that does not own that path, the Creator can retire the report entry as:
+
+```text
+REPORTED-REJECTED : <url>
+```
+
+This means the request was evaluated and rejected as an invalid route relationship.
+
+It is different from:
+
+```text
+REPORTED-FIXED
+```
+
+and different from leaving an unsupported request unresolved.
+
+---
+
+# 13. Not Permitted
+
+Some requests are recognized by the report parser but are not eligible for automatic recovery.
+
+Examples can include:
+
+- blocked path classes;
+- nonrecoverable hosts;
+- unsupported extensions;
+- paths that fail safety validation;
+- HTTP requests without an acceptable recovery relationship.
+
+These are reported as:
+
+```text
+Not permitted
+```
+
+and remain unresolved.
+
+Recognition is deliberately broader than recovery authorization.
+
+---
+
+# 14. Recovery Destination Safety
+
+The URL path is decoded and normalized before it becomes a Mirror path.
+
+The recovery path rejects conditions such as:
+
+- malformed percent escapes;
+- encoded slash/backslash tricks;
+- backslashes;
+- `.` or `..` components;
+- colon-bearing path components;
+- empty/invalid paths;
+- path escape from the Mirror;
+- link-like managed path components.
 
 Conceptually:
 
 ```text
-Repeater observes
+approved URL path
       ↓
-Creator decides/reconciles
+safe decoded path
       ↓
-Downloader acquires if needed
-      ↓
-Verifier confirms
+managed Mirror destination
 ```
 
 ---
 
-# 8. Discovery Scope
+# 15. Exact Case for Known Paths
 
-Not every unknown request made by a Topaz application belongs in the offline model repository.
+Known frozen V2 paths preserve their canonical path identity.
 
-Possible unrelated traffic includes:
+A case-mutated version of a known path is not silently accepted as the same route when the generated state requires the exact canonical path.
 
-- telemetry;
-- analytics;
-- update checks;
-- licensing;
-- account services;
-- cloud APIs;
-- unrelated web requests.
+This prevents ambiguous ownership on filesystems whose case behavior differs.
 
-The recovery system should only process requests that fall within the project's approved offline-resource scope.
+---
+
+# 16. Recoverable Hosts and File Types
+
+Automatic unknown-file recovery is restricted to project-approved hosts and recoverable file/resource suffixes.
+
+This prevents the Creator from turning the recovery system into a general-purpose web downloader.
+
+API, telemetry, and unrelated host traffic do not automatically become static-file recovery candidates.
+
+---
+
+# 17. Hosts-File Safety Before Network Recovery
+
+Before network recovery begins, the Creator checks the active system hosts file.
+
+If a target recovery hostname is still redirected locally:
+
+```text
+Topaz host
+      ↓
+hosts file
+      ↓
+local Repeater
+```
+
+then network recovery is blocked.
+
+The Creator instructs the user to remove or comment out those mappings before recovery.
+
+This prevents:
+
+```text
+Creator recovery
+      ↓
+local Repeater
+      ↓
+same unresolved request
+```
+
+instead of reaching the real upstream source.
+
+---
+
+# 18. Embedded Recovery Resources
+
+Some known project support resources have embedded trusted fallback bytes.
+
+Examples include controlled local support/test resources.
+
+For those files, recovery can restore the known embedded copy without depending on an upstream download.
+
+Embedded fallback is used only where the project already has a pinned known-good resource.
+
+---
+
+# 19. Known Frozen Files
+
+If Error.txt refers to a route already represented by the frozen V2 inventory, the Creator already has:
+
+```text
+expected size
++
+authoritative SHA-256
+```
+
+Recovery therefore behaves as repair of known state rather than creation of new discovered authority.
+
+If the existing file matches the known integrity values, the report can be closed without redownloading it.
+
+---
+
+# 20. Existing Known File
+
+For a known frozen or embedded resource:
+
+```text
+existing file
+      ↓
+expected size + SHA-256 match?
+   ┌──┴───┐
+  yes     no
+   │       │
+ mark    repair / restore
+ Fixed
+```
+
+The report transition is still a separate operation.
+
+---
+
+# 21. First-Time Unknown Discovery
+
+For a resource without a preexisting authoritative SHA-256, the recovery operation has to establish a new measured byte baseline safely.
+
+Conceptually:
+
+```text
+approved source
+      ↓
+authenticated transfer
+      ↓
+transfer-bound size
+      ↓
+transfer-bound SHA-256
+      ↓
+content validation
+      ↓
+promotion
+      ↓
+post-promotion validation
+      ↓
+discovered state
+```
+
+The measured digest becomes the persistent baseline for those recovered bytes.
+
+---
+
+# 22. HTTP Observation Does Not Establish First-Time Trust
+
+An application can legitimately request an HTTP route locally.
+
+That does **not** mean plaintext HTTP is allowed to establish a new discovered digest.
+
+For a first-time observed HTTP recovery:
+
+```text
+observed HTTP URL
+      ↓
+construct exact same-host/path HTTPS twin
+      ↓
+acquire through HTTPS
+      ↓
+establish byte identity
+      ↓
+preserve HTTP alias as provenance/route identity
+```
+
+---
+
+# 23. No Silent Plaintext Bootstrap
+
+If the exact approved HTTPS twin is unavailable:
+
+```text
+first-time HTTP discovery
+      ↓
+HTTPS twin unavailable
+      ↓
+remain unresolved
+```
+
+The Creator does **not** silently fall back to the HTTP response to create new trusted discovered state.
+
+This is one of the central recovery trust rules.
+
+---
+
+# 24. Local HTTP and Upstream HTTPS Are Separate
+
+The Repeater can serve ordinary known model routes locally over HTTP where the current route map permits it.
+
+That local compatibility behavior does not weaken recovery acquisition policy.
 
 Therefore:
 
 ```text
-unknown request
+local HTTP route allowed
       ≠
-automatic recovery candidate
+HTTP accepted as first acquisition authority
 ```
+
+The two layers have different responsibilities.
 
 ---
 
-# 9. Approved Unknown Request
+# 25. HTTPS Acquisition Does Not Mean URL Identity Is Lost
 
-A request becomes a meaningful recovery candidate only after it satisfies the project's routing/discovery rules.
-
-Conceptually:
+When an HTTP request is recovered through its HTTPS twin, the Creator can preserve both relationships:
 
 ```text
-unknown request
+source_url  : HTTPS acquisition authority
+source_urls : HTTPS + original HTTP alias
+```
+
+The original application-facing HTTP URL remains useful provenance/route information.
+
+It simply does not establish the first trusted bytes.
+
+---
+
+# 26. Existing Trusted Discovered Record
+
+A previously recovered resource can already have persistent:
+
+```text
+size
+SHA-256
+source URL(s)
+```
+
+in Discovered Inventory or Discovered Assets.
+
+If the physical file still matches that baseline, the Creator can reuse it.
+
+The stored record is not trusted solely by pathname; its manifest schema, payload checksum, provenance, and file integrity are validated first.
+
+---
+
+# 27. Existing Discovered Support Asset Must Reconcile
+
+For a trusted recovered support/static asset, the Creator checks that the corresponding Server Assets relationship is present.
+
+If Server Assets reconciliation fails:
+
+```text
+trusted bytes exist
       ↓
-host/path approved?
+Discovered Assets valid
+      ↓
+Server Assets incomplete
+      ↓
+report remains unresolved
+```
+
+The request is not marked Fixed merely because the file exists.
+
+---
+
+# 28. Existing Bytes From a New Source URL
+
+A subtle case occurs when:
+
+```text
+destination already contains trusted bytes
+```
+
+but:
+
+```text
+new observed URL is not yet an owner/source alias
+```
+
+The Creator does not simply append the new URL to provenance.
+
+Instead it downloads an isolated comparison candidate from the proposed source.
+
+---
+
+# 29. Isolated Alias Verification
+
+The alias-verification flow is:
+
+```text
+existing destination
+      ↓
+new source URL
+      ↓
+download isolated candidate
+      ↓
+establish candidate size + SHA-256
+      ↓
+candidate matches existing destination exactly?
    ┌──┴───┐
-   │      │
-  Yes     No
-   │      │
-   ▼      ▼
-record   reject/ignore
+  yes     no
+   │       │
+add      preserve existing file
+source   leave report unresolved
+alias
 ```
 
-This prevents the recovery subsystem from becoming a general-purpose Internet scraper.
+This proves that the additional source actually serves the same bytes before ownership is expanded.
 
 ---
 
-# 10. Basic Recovery Lifecycle
+# 30. Alias Collision
 
-The full lifecycle is:
+If the new source returns bytes that differ from the existing trusted destination:
 
 ```text
-1. Application requests unknown approved resource
-2. Repeater records Error.txt
-3. User stops/reviews test as needed
-4. Internet access is restored if required
-5. Creator is rerun
-6. Creator parses unresolved request
-7. Candidate source is selected
-8. Candidate is downloaded/recovered
-9. Size is measured
-10. SHA-256 is calculated
-11. Provenance is recorded
-12. Discovered Assets is updated
-13. Server Assets is updated
-14. Related state is reconciled
-15. Error.txt is marked fixed/updated only after success
-16. Downloader is run if needed
-17. Verifier is run
-18. Repeater is restarted
-19. Application request is retested
+destination collision
 ```
+
+The existing trusted file is preserved.
+
+The Creator does not replace it merely to satisfy the newly observed URL.
+
+The report remains unresolved for investigation.
 
 ---
 
-# 11. Recovery Source Selection
+# 31. Discovered Inventory vs. Discovered Assets
 
-A recovery operation needs to answer:
+Recovered resources are partitioned into two dynamic roles.
 
-```text
-Where should the bytes come from?
-```
+## Discovered Inventory
 
-Possible evidence can include:
+Model/package-like recovered inventory.
 
-- original application request;
-- known HTTPS twin;
-- redirect target;
-- previous known source;
-- historical source relationship;
-- current approved host/path.
+## Discovered Assets
 
-Source selection is part of the trust model.
+Support/static recovered resources.
+
+Classification uses the shared extension/source relationship rules.
+
+The same physical path cannot belong to both sides.
 
 ---
 
-# 12. Original Request vs. Recovery Source
+# 32. Deploy/Support Classification
 
-The URL observed from the application is not always the same URL that should be used to retrieve the file.
+A resource with an otherwise inventory-like extension can still be classified as support/static state when its approved source relationship identifies it as a deploy/support asset.
 
-Example:
+Mixed provenance that would classify the same recovered path partly as inventory and partly as support is rejected.
+
+The classification must remain coherent across all source URLs for the record.
+
+---
+
+# 33. Existing Classification Cannot Flip Through an Alias
+
+If a path already belongs to:
 
 ```text
-Application requested:
-http://legacy-host/path/model.zip
+Discovered Inventory
 ```
 
-but recovery may use:
+a new alias cannot silently move it to:
 
 ```text
-https://legacy-host/path/model.zip
+Discovered Assets
 ```
 
-The system should preserve both concepts:
+and vice versa.
+
+A new source relationship must remain compatible with the path's established dynamic role.
+
+---
+
+# 34. Frozen Inventory Takes Precedence
+
+If a recovered inventory path is later incorporated into the frozen/base inventory:
 
 ```text
-application-facing request identity
+frozen ownership
+      ↓
+dynamic duplicate removed
+```
+
+A discovered record is not retained as a competing authority for a path now owned by the frozen inventory.
+
+---
+
+# 35. Recovered Integrity Record
+
+A committed recovered record can preserve:
+
+```text
+relative_path
+size_bytes
+sha256
+source
+source_url
+source_urls
+```
+
+where applicable.
+
+For first-time hashless discovery, the size/SHA-256 is carried from the authenticated transfer into the provenance commit rather than being casually reconstructed from an unrelated later pathname read.
+
+---
+
+# 36. Transfer-Bound Integrity
+
+The current recovery path can carry:
+
+```text
+authenticated transfer size
++
+authenticated transfer SHA-256
+```
+
+forward into final discovered-state creation.
+
+This reduces the gap between:
+
+```text
+bytes that were authenticated during transfer
 ```
 
 and:
 
 ```text
-actual trusted retrieval source
+bytes whose provenance is committed
 ```
+
+The installed destination is also checked against that established identity before the record is accepted.
 
 ---
 
-# 13. HTTP-to-HTTPS Twin Recovery
+# 37. Content Validation Is a Separate Gate
 
-Some legacy Topaz requests use HTTP even when an equivalent HTTPS resource is available.
+A transfer-bound SHA-256 proves the exact bytes that were received.
 
-The project can preserve compatibility while preferring HTTPS for recovery.
+For first-time discovery, the Creator still performs content-oriented validation where applicable.
 
-Conceptually:
+This helps reject responses such as:
 
-```text
-Observed HTTP request
-        ↓
-Known HTTPS twin?
-        ↓
-Yes
-        ↓
-Recover from HTTPS
-        ↓
-Preserve HTTP alias
-        ↓
-Serve locally through expected request identity
-```
-
-This avoids an unnecessary transport downgrade.
-
----
-
-# 14. HTTP Alias Does Not Mean HTTP Trust Authority
-
-A manifest may preserve:
-
-```text
-HTTP alias
-```
-
-because an application expects it.
-
-That does not imply:
-
-```text
-HTTP was the trusted recovery source
-```
-
-The two roles should remain distinct.
-
----
-
-# 15. Redirect-Aware Recovery
-
-A candidate source may redirect.
-
-The recovery system must determine whether the redirect is acceptable.
-
-A redirect can change:
-
-- hostname;
-- path;
-- protocol.
-
-Safe recovery must preserve the project's approved trust policy across those transitions.
-
----
-
-# 16. HTTPS Downgrade Avoidance
-
-Unsafe conceptual path:
-
-```text
-HTTPS candidate
-      ↓
-redirect
-      ↓
-HTTP destination
-      ↓
-accept automatically
-```
-
-The recovery process should not silently weaken transport security through an unapproved HTTPS-to-HTTP downgrade.
-
----
-
-# 17. Candidate Download
-
-Once an acceptable source is established, the recovery system retrieves a candidate file.
-
-The candidate is not yet trusted merely because the transfer succeeds.
-
-Conceptually:
-
-```text
-source selected
-      ↓
-candidate downloaded
-      ↓
-candidate validation
-      ↓
-only then record trusted recovered state
-```
-
----
-
-# 18. Download Success Is Not Recovery Success
-
-A candidate may download successfully but still fail because:
-
-- byte count is wrong;
-- SHA-256 conflicts with known information;
-- content is HTML/error text;
-- archive is invalid;
-- source/provenance is inconsistent;
-- manifest write fails;
-- reconciliation fails.
+- HTML error pages;
+- malformed JSON;
+- malformed/corrupt ZIP content;
+- obviously unusable response bodies.
 
 Therefore:
 
 ```text
-HTTP success
+transfer-bound SHA established
       ≠
-recovery complete
+content automatically acceptable
 ```
 
 ---
 
-# 19. Candidate Size
+# 38. Redirect Policy
 
-The recovery process records the actual file size.
+Recovery follows controlled redirect behavior.
 
-Example:
+A redirect cannot silently authorize:
+
+- plaintext downgrade;
+- arbitrary host change;
+- unsafe delivery path;
+- unapproved capability relationship.
+
+The transfer backend runs with HTTP downgrade disabled.
+
+Redirect acceptance is part of recovery policy, not merely networking convenience.
+
+---
+
+# 39. Write-Time Acquisition Limits
+
+Recovery downloads are bounded while bytes are being written.
+
+For a known-size resource:
 
 ```text
-size = 1843927442 bytes
+expected remaining bytes
 ```
 
-This supports:
+provides the transfer budget.
 
-- future consistency checks;
-- Downloader validation;
-- Verifier validation;
-- detection of truncated transfers.
+For unknown-size recovery, a project-defined upper acquisition limit applies.
 
----
-
-# 20. Candidate SHA-256
-
-The project calculates the recovered file's SHA-256.
-
-This gives the project a stable fingerprint for the exact recovered bytes.
-
-Conceptually:
-
-```text
-recovered file
-      ↓
-SHA-256
-      ↓
-recorded discovery integrity
-```
+A response that exceeds the allowed write budget is rejected and its unsafe partial state is removed.
 
 ---
 
-# 21. Measured Hash vs. Authoritative Hash
+# 40. Partial Recovery Files
 
-A recovered SHA-256 is not necessarily a preexisting authoritative vendor hash.
+Recovery uses a `.part` candidate while acquisition is incomplete.
 
-This distinction matters.
+A partial can survive interruption when it has enough authenticated state to be useful.
 
-## Authoritative expected hash
-
-Known before retrieval and used to authenticate expected bytes.
-
-## Measured recovery hash
-
-Calculated after recovery and used to identify/preserve the recovered bytes for future verification.
-
-These two trust histories are distinct and should not be conflated.
-
----
-
-# 22. Recovery Provenance
-
-A recovered asset should preserve meaningful provenance.
-
-Useful provenance can include:
-
-```text
-original observed URL
-approved recovery source
-protocol used
-HTTP alias
-HTTPS twin
-redirect relationship
-measured size
-measured SHA-256
-discovery source
-recovery status
-```
-
-Provenance makes later auditing and migration safer.
-
----
-
-# 23. Discovered Assets Commit
-
-Once a candidate has been validated sufficiently for the current recovery policy, a record can be written to:
-
-```text
-Discovered Assets
-```
-
-This preserves:
-
-```text
-what the project learned dynamically
-```
-
-The record should describe the recovered asset and its provenance accurately.
-
----
-
-# 24. Server Assets Commit
-
-A recovered asset that should become available to the Repeater also needs the corresponding server-visible state.
-
-That means updating:
-
-```text
-Server Assets
-```
-
-where required.
-
-Conceptually:
-
-```text
-Discovered Assets
-        +
-Server Assets
-        =
-recovered asset integrated into runtime state
-```
-
----
-
-# 25. Recovery Is a Multi-State Commit
-
-Recovery is not one file write.
-
-It can involve:
-
-- physical asset;
-- Discovered Assets;
-- Server Assets;
-- Error.txt status;
-- Manifest Index;
-- reports.
-
-That means recovery must be treated as a state-consistency operation.
-
----
-
-# 26. Partial Commit Risk
-
-A failure can occur after one piece of state has been written but before another.
-
-Example:
-
-```text
-Discovered Assets write
-        ↓
-SUCCESS
-
-Server Assets write
-        ↓
-FAILURE
-```
-
-The result is not a complete recovery.
-
----
-
-# 27. Why Partial Commit Is Dangerous
-
-A later retry can see the already-written discovered record and incorrectly conclude:
-
-```text
-this recovery already succeeded
-```
-
-If it then marks Error.txt fixed without repairing Server Assets, the repository enters a false-success state.
-
-The current recovery model therefore requires complete reconciliation before completion is accepted.
-
----
-
-# 28. Reconciliation After Partial State
-
-On rerun, the Creator should examine the complete recovery relationship.
-
-Conceptually:
-
-```text
-Discovered record exists
-      ↓
-Does matching Server Asset exist?
-      ↓
-Does physical file match?
-      ↓
-Does provenance agree?
-      ↓
-repair missing/inconsistent state
-```
-
-This makes recovery reruns idempotent rather than fragile.
-
----
-
-# 29. Idempotent Recovery
-
-A good recovery workflow should be safe to run more than once.
-
-Example:
-
-```text
-Run 1:
-file recovered
-Discovered Assets written
-Server Assets write fails
-
-Run 2:
-existing valid recovered file detected
-Discovered Assets trusted
-missing Server Assets repaired
-final state reconciled
-```
-
-The second run should finish the operation rather than duplicate or corrupt it.
-
----
-
-# 30. Trusted Discovered Record
-
-An existing discovered record can only be reused safely when the current recovery logic can establish that it still matches the intended asset.
-
-Useful checks include:
-
-- URL/source relationship;
-- file size;
-- SHA-256;
-- local path;
-- provenance;
-- current schema;
-- corresponding Server Assets state.
-
-Existing JSON alone is not enough.
-
----
-
-# 31. False-Fixed Prevention
-
-Error.txt should not be marked fixed merely because:
-
-```text
-a discovered record already exists
-```
-
-The actual completion condition should reflect:
-
-```text
-physical file valid
-+
-discovered state valid
-+
-server state valid
-+
-required reconciliation complete
-```
-
-Only then is the recovery actually fixed.
-
----
-
-# 32. Reported Found vs. Reported Fixed
-
-The project distinguishes:
-
-```text
-Reported Found
-```
-
-from:
-
-```text
-Reported Fixed
-```
-
-These have different meanings.
-
-## Reported Found
-
-The asset or recovery target was located/recognized.
-
-## Reported Fixed
-
-The previously unresolved condition was successfully corrected.
-
-Therefore:
-
-```text
-Found
-≠
-Fixed
-```
-
----
-
-# 33. Why Found/Fixed Semantics Matter
-
-A resource can be found but remain unresolved because:
-
-- server record is missing;
-- file integrity failed;
-- source provenance conflicts;
-- manifest write failed;
-- recovery cannot complete.
-
-Accurate reporting prevents partial success from being presented as full repair.
-
----
-
-# 34. Error.txt Status Update
-
-After full recovery, the corresponding Error.txt item can be updated to reflect that it has been fixed.
-
-Conceptually:
-
-```text
-unresolved
-      ↓
-recovery succeeds
-      ↓
-all related state reconciled
-      ↓
-mark fixed
-```
-
-The status transition should happen **after** the complete operation, not before.
-
----
-
-# 35. Error.txt Retention
-
-Do not delete Error.txt just because the file it mentions now exists.
-
-The error record can still be valuable until:
-
-- recovery state is reconciled;
-- manifests are updated;
-- Verifier passes;
-- application retest succeeds.
-
----
-
-# 36. Recovery Failure Should Remain Visible
-
-If recovery cannot complete:
-
-```text
-Error.txt should remain unresolved
-```
-
-This is preferable to hiding the issue.
-
-An unresolved record is useful diagnostic state.
-
----
-
-# 37. Unknown Asset Reports
-
-The project can also generate structured reports related to:
-
-- unknown assets;
-- recovered assets;
-- repair state;
-- SHA-256 repair data.
-
-These reports supplement the manifests and Error.txt.
-
-They are useful for:
-
-- auditing;
-- troubleshooting;
-- handoff to the Creator;
-- release testing.
-
----
-
-# 38. Reports Are Not Trust Authorities
-
-A report can say:
-
-```text
-candidate found
-```
-
-but the final trust state still belongs to:
-
-```text
-physical file
-+
-manifests
-+
-Verifier
-```
-
-Reports describe workflow state; they do not replace the integrity model.
-
----
-
-# 39. Downloader Role After Recovery
-
-Some recovery operations can retrieve the asset directly during Creator processing.
-
-Other cases may result in current manifest state that the Downloader must then satisfy.
-
-The safe general workflow is:
-
-```text
-Creator recovery/reconciliation
-      ↓
-run Downloader if required
-      ↓
-run Verifier
-```
-
-The current release determines which physical acquisition step applies to a given recovery.
-
----
-
-# 40. Verifier Role After Recovery
-
-The Verifier is the final independent integrity checkpoint.
-
-It confirms:
-
-- recovered physical file exists;
-- expected size/hash state agrees;
-- Discovered Assets is valid;
-- Server Assets is valid;
-- cross-manifest consistency is satisfied.
-
-A recovery should not be considered fully trusted until this final check passes.
-
----
-
-# 41. Repeater Role After Recovery
-
-After recovery and verification:
-
-```text
-restart Repeater
-      ↓
-application retries same request
-      ↓
-Server Assets match now exists
-      ↓
-local asset served
-```
-
-This closes the discovery loop.
-
----
-
-# 42. Full Recovery Loop
-
-```text
-                      ┌─────────────────────┐
-                      │ Topaz Application   │
-                      └──────────┬──────────┘
-                                 │
-                                 ▼
-                      ┌─────────────────────┐
-                      │      Repeater       │
-                      └──────────┬──────────┘
-                                 │
-                        unknown approved
-                                 │
-                                 ▼
-                      ┌─────────────────────┐
-                      │      Error.txt      │
-                      └──────────┬──────────┘
-                                 │
-                                 ▼
-                      ┌─────────────────────┐
-                      │       Creator       │
-                      └──────────┬──────────┘
-                                 │
-                    recover + record provenance
-                                 │
-              ┌──────────────────┴──────────────────┐
-              ▼                                     ▼
-   ┌─────────────────────┐               ┌─────────────────────┐
-   │  Discovered Assets  │               │    Server Assets    │
-   └──────────┬──────────┘               └──────────┬──────────┘
-              │                                     │
-              └──────────────────┬──────────────────┘
-                                 ▼
-                      ┌─────────────────────┐
-                      │   Reconciliation    │
-                      └──────────┬──────────┘
-                                 │
-                                 ▼
-                      ┌─────────────────────┐
-                      │      Verifier       │
-                      └──────────┬──────────┘
-                                 │
-                                 ▼
-                               PASS
-                                 │
-                                 ▼
-                      ┌─────────────────────┐
-                      │ Restart Repeater    │
-                      └──────────┬──────────┘
-                                 │
-                                 ▼
-                      Application request served
-```
-
----
-
-# 43. Partial Downloads During Recovery
-
-Recovery downloads can also create partial files.
-
-A partial file may contain bytes from:
-
-- an interrupted valid source;
-- a failed source;
-- a pre-redirect response;
-- a rejected HTTP source;
-- a previous build.
-
-Therefore:
+However:
 
 ```text
 partial exists
@@ -962,1229 +798,791 @@ partial exists
 safe to resume
 ```
 
-The recovery system must preserve source boundaries.
+The recovery path determines whether the retained bytes have a trustworthy continuation relationship.
 
 ---
 
-# 44. Mixed-Provenance Partial Hazard
+# 41. SHA-Pinned Resume
 
-Unsafe example:
+For recovery where an authoritative expected SHA-256 already exists, resume can use the final expected digest to authenticate the reconstructed completed file.
+
+Acquisition still remains HTTPS-oriented.
+
+The authoritative final hash does not grant permission to downgrade transport.
+
+---
+
+# 42. First-Time Hashless Resume
+
+A first-time hashless recovery cannot rely on an arbitrary old partial.
+
+It can resume only when the retained partial is bound to a policy-validated authenticated HTTPS transfer checkpoint.
+
+Legacy/unbound partial state is discarded.
+
+---
+
+# 43. Authenticated Recovery Checkpoint
+
+An authenticated partial checkpoint can preserve enough information to establish:
+
+- source URL;
+- expected complete object size;
+- authenticated partial size;
+- authenticated partial SHA-256;
+- remote continuation identity where available.
+
+The checkpoint allows a later Range request to continue the same proven object.
+
+---
+
+# 44. Changed Remote Object
+
+If the remote object/range relationship no longer proves that continuation belongs to the same object:
 
 ```text
-partial bytes from HTTP
-        +
-remaining bytes from HTTPS
+checkpoint invalidated
+      ↓
+do not combine bytes
+      ↓
+restart clean acquisition
+```
+
+Bandwidth savings do not override provenance.
+
+---
+
+# 45. Resume Rejection
+
+If the transfer backend rejects resume or the resume makes no progress:
+
+```text
+restart from byte zero
+```
+
+can be safer than repeatedly appending to ambiguous state.
+
+---
+
+# 46. Completed Partial Validation
+
+A retained authenticated partial that already equals the complete expected object size is still validated before promotion.
+
+It is not renamed into place solely because its byte count looks complete.
+
+---
+
+# 47. Safe Replacement
+
+When an invalid existing trusted file needs replacement, the Creator downloads and validates the replacement candidate while preserving the old destination until the candidate succeeds.
+
+Conceptually:
+
+```text
+existing bad/old file
+      ↓
+acquire candidate separately
+      ↓
+candidate validates
+      ↓
+controlled replacement
+```
+
+A failed candidate should not needlessly destroy the previous file.
+
+---
+
+# 48. Post-Promotion Validation
+
+After a recovered candidate becomes the destination, the Creator checks that the installed bytes still match the identity established during recovery.
+
+If the destination changed during promotion/finalization:
+
+```text
+recovery remains untrusted
+```
+
+The provenance record is not committed as though nothing happened.
+
+---
+
+# 49. Provenance Commit
+
+After successful physical recovery:
+
+```text
+final size / SHA-256 established
         ↓
-final file labeled HTTPS
+source URLs normalized
+        ↓
+classification determined
+        ↓
+Discovered Inventory or Assets written
+        ↓
+Server Assets written where required
 ```
 
-Even if the final byte count is correct, the provenance would be misleading.
-
-The safer behavior is to restart or replace when the source boundary changes in an unsafe way.
+Only after the required persistent state is committed should the report transition toward Fixed.
 
 ---
 
-# 45. Redirect-Generated Partial Hazard
+# 50. Cancellation During Finalization
 
-A request can write some bytes before later failing a redirect or policy decision.
-
-That means:
-
-```text
-rejected request
-```
-
-does not guarantee:
-
-```text
-empty partial file
-```
-
-A later recovery attempt must treat retained bytes carefully.
-
----
-
-# 46. Authoritative SHA-256 and Recovery
-
-If the newly recovered resource has an authoritative expected SHA-256, recovery should use it.
+If Ctrl+C arrives after the completed bytes have been established but while the Creator is committing SHA-256/provenance state, the current design defers that interruption until the integrity/provenance commit finishes.
 
 Conceptually:
 
 ```text
-candidate downloaded
+completed authenticated recovery
       ↓
-calculate SHA-256
+Ctrl+C requested
       ↓
-compare to authoritative expected hash
+finish durable provenance commit
       ↓
-accept only on match
+honor cancellation
 ```
 
-This gives stronger trust than a purely measured recovery hash.
+This avoids leaving completed bytes without the corresponding persistent recovery record solely because cancellation arrived in the final commit window.
 
 ---
 
-# 47. No Authoritative SHA-256
+# 51. Report Transition Happens After Durable Recovery State
 
-If no authoritative hash exists, recovery can still preserve:
-
-- source provenance;
-- actual size;
-- calculated SHA-256;
-- archive validity where applicable;
-- URL relationship;
-- future consistency state.
-
-This allows the project to verify later that the same recovered bytes remain unchanged.
-
----
-
-# 48. ZIP Recovery
-
-If the recovered resource is a ZIP archive:
-
-## With authoritative SHA-256
-
-Use the authoritative hash as the primary byte-identity check.
-
-## Without authoritative SHA-256
-
-Supplemental ZIP validation may be used, such as:
-
-- central-directory validity;
-- CRC checks;
-- expected content;
-- archive readability.
-
----
-
-# 49. HTML/Error-Page Recovery Rejection
-
-A recovery URL can return:
-
-- HTML;
-- error page;
-- access-denied response;
-- proxy notice.
-
-The recovery system should reject obviously incorrect page content instead of storing it as the expected model/archive.
-
-However:
+The intended ordering is:
 
 ```text
-not HTML
-      ≠
-automatically correct
-```
-
-Binary content still needs appropriate validation.
-
----
-
-# 50. Recovery and Legacy Hosts
-
-Legacy application versions may use:
-
-```text
-veai-models.topazlabs.com
-```
-
-or other historical hosts.
-
-The recovery system should preserve legacy request identity where required rather than forcing old applications to use modern URLs.
-
-This is part of long-term compatibility.
-
----
-
-# 51. Recovery and Newer Hosts
-
-Later application generations may introduce resources on:
-
-```text
-models-r2.topazlabs.com
-```
-
-or other newer infrastructure.
-
-The dynamic recovery model allows those resources to be incorporated without requiring the original inventory to have predicted every future request.
-
----
-
-# 52. Recovery and Application Compatibility
-
-A compatibility test may begin with:
-
-```text
-version partially works
-```
-
-then discover a missing model:
-
-```text
-unknown request
-```
-
-After recovery:
-
-```text
-repository gains asset
+recover/validate bytes
       ↓
-same application version now works fully
-```
-
-This is why application compatibility and repository completeness are separate concepts.
-
----
-
-# 53. Recovery and Creator Upgrades
-
-A recovered asset should survive a later Creator upgrade if its state remains valid.
-
-Conceptually:
-
-```text
-Build A discovers asset
+commit discovered/provenance state
       ↓
-asset recovered and verified
+reconcile Server Assets if required
       ↓
-Build B Creator rerun
-      ↓
-migration/reconciliation
-      ↓
-asset remains represented
+update Error.txt to REPORTED-FIXED
 ```
 
-The repository becomes more complete over time.
+The report is the final workflow transition, not the primary trust record.
 
 ---
 
-# 54. Recovery Migration
+# 52. REPORTED-FIXED
 
-When manifest schemas or recovery metadata evolve, the Creator can migrate previous discovered state.
-
-Migration should preserve:
-
-- logical identity;
-- provenance;
-- SHA-256;
-- size;
-- aliases;
-- serving relationship.
-
-It should not silently throw away trustworthy recovered history.
-
----
-
-# 55. Recovery State Validation During Migration
-
-Previous state should not be trusted blindly.
-
-Useful migration checks include:
-
-- physical file still exists;
-- SHA-256 still matches;
-- source relationship is coherent;
-- current schema accepts the record;
-- corresponding Server Assets state is correct.
-
-This prevents stale or damaged prior state from being carried forward as trusted.
-
----
-
-# 56. Recovery Transaction Boundaries
-
-A strong recovery implementation treats these as one logical operation:
+An unresolved entry:
 
 ```text
-physical candidate validation
-Discovered Assets update
-Server Assets update
-Manifest Index refresh
-Error.txt resolution state
+URL : <url>
 ```
 
-Even if they cannot all be written in one filesystem transaction, the system must detect and repair partial completion.
-
----
-
-# 57. Failure After File Recovery
-
-Possible state:
+can be changed to:
 
 ```text
-file successfully recovered
-      ↓
-manifest write fails
+REPORTED-FIXED : <url>
 ```
 
-The file may remain on disk.
+only after the Creator has established the required recovered state for that URL.
 
-On retry, the Creator should validate and reuse it where safe rather than necessarily redownloading it.
-
-But it must still finish the manifest/reconciliation work.
+Other diagnostic lines in Error.txt are preserved.
 
 ---
 
-# 58. Failure After First Manifest Write
+# 53. Found Is Not Fixed
 
-Possible state:
-
-```text
-file valid
-Discovered Assets written
-Server Assets not written
-```
-
-On retry, the system should:
-
-```text
-trust existing recovered record only after validation
-      ↓
-repair missing Server Assets state
-      ↓
-reconcile
-      ↓
-then mark fixed
-```
-
----
-
-# 59. Failure After Server Assets Write
-
-The reverse direction can also require reconciliation.
-
-The current state must be evaluated as a whole.
-
-No single file write should be treated as proof that the entire recovery finished.
-
----
-
-# 60. Failure While Updating Error.txt
-
-If manifests are complete but Error.txt could not be updated, the next run should not duplicate or corrupt the recovery.
-
-Instead, it should recognize the already-complete trusted state and update only the unresolved reporting state as appropriate.
-
-This is another reason recovery should be idempotent.
-
----
-
-# 61. Duplicate Recovery Attempts
-
-A repeated recovery request should not create endless duplicate entries.
-
-The system should identify an existing trusted asset relationship and reuse it when appropriate.
-
-Duplicate logical identities with conflicting metadata should instead be treated as a consistency problem.
-
----
-
-# 62. Same Bytes, New Alias
-
-A newly observed URL can refer to a physical file already present in the repository.
-
-In that case, recovery may only need to add a new logical alias relationship.
-
-Conceptually:
-
-```text
-new request identity
-      ↓
-SHA-256 matches existing physical file
-      ↓
-record new alias
-      ↓
-no duplicate physical download needed
-```
-
-This preserves storage efficiency.
-
----
-
-# 63. Same Filename, Different Bytes
-
-Recovery must not assume:
-
-```text
-same filename
-      =
-same asset
-```
-
-If a newly observed URL uses the same filename but a different hash or size, it may represent a different asset.
-
-Identity should be based on the complete request/integrity relationship.
-
----
-
-# 64. Same URL, Changed Bytes
-
-If an upstream URL later serves different bytes:
-
-```text
-same URL
-+
-different SHA-256
-```
-
-that requires investigation.
-
-Possible explanations include:
-
-- vendor asset update;
-- stale authoritative metadata;
-- CDN change;
-- wrong source;
-- corruption.
-
-The project should not silently replace established trusted content without understanding the change.
-
----
-
-# 65. Recovery Reports
-
-Recovery-related reporting can include:
-
-- discovered source;
-- found asset;
-- fixed asset;
-- unresolved asset;
-- SHA-256 repair information;
-- source aliases.
-
-Reports help explain what happened during the Creator run.
-
----
-
-# 66. Found Repair Report
-
-The Creator can identify the generated report containing detailed SHA-256 repair information.
-
-The exact report filename is defined by the current release and can change as the generated reporting format evolves.
-
-The report can provide additional detail about assets involved in repair or recovery without replacing the trusted manifest state.
-
----
-
-# 67. Report File to Script Creator
-
-The project can also identify report data intended to be consumed or reviewed by the Creator.
-
-This supports a clear workflow between:
-
-```text
-runtime/download reports
-```
-
-and:
-
-```text
-next Creator regeneration/recovery pass
-```
-
-The user does not need to manually convert these reports into manifest entries.
-
----
-
-# 68. Recovery Console Output
-
-Useful recovery output can include:
-
-```text
-request discovered
-source candidate selected
-HTTPS twin selected
-file recovered
-size measured
-SHA-256 calculated
-discovered record updated
-server record updated
-reconciliation complete
-reported fixed
-```
-
-The exact wording can evolve.
-
-The important point is that each stage should be distinguishable.
-
----
-
-# 69. Recovery Logging Should Not Overstate Success
-
-Avoid ambiguous output such as:
-
-```text
-success
-```
-
-when only one stage succeeded.
-
-Better states distinguish:
-
-```text
-source found
-file recovered
-manifest updated
-reconciled
-verified
-```
-
-This makes troubleshooting much easier.
-
----
-
-# 70. Recovery and the Two-Manifest Invariant
-
-A central invariant is:
-
-> A recovered asset that is expected to be both discovered and server-visible must have compatible state in both manifest roles.
-
-The Verifier enforces that relationship.
-
-This prevents a recovery from existing only halfway inside the project.
-
----
-
-# 71. Recovery and Manifest Index
-
-After manifest state changes, the Manifest Index must reflect the current generated manifest set.
-
-A stale index can cause otherwise-correct new manifests to be rejected.
-
-The Creator is responsible for regenerating the expected integrity anchor.
-
----
-
-# 72. Recovery and Determinism
-
-Once a recovered asset is fully integrated, a later Creator rerun with no relevant changes should not produce random semantic drift.
-
-Stable state helps release auditing and troubleshooting.
-
----
-
-# 73. Recovery and Backups
-
-After a successful recovery:
-
-```text
-run Verifier
-      ↓
-PASS
-      ↓
-create backup
-```
-
-This captures the newly expanded known-good repository.
-
-Back up:
-
-- physical recovered asset;
-- Server Assets;
-- Discovered Assets;
-- Manifest Index;
-- current Creator;
-- current generated tools.
-
----
-
-# 74. Restoring Recovered State from Backup
-
-After restore:
-
-```text
-restore repository + manifests
-      ↓
-run current matching Verifier
-```
-
-Do not assume a copied discovered asset is still valid simply because the file restored without error.
-
----
-
-# 75. Recovery and Legacy Preservation
-
-Dynamic recovery is also useful for long-term preservation.
-
-A legacy application may reveal a resource that is:
-
-- poorly documented;
-- requested only by a specific feature;
-- no longer used by modern versions.
-
-Capturing and verifying it while still available can improve future offline compatibility.
-
----
-
-# 76. Recovery Is Not a License Bypass
-
-The recovery subsystem is focused on model and support resources represented by the offline server project.
-
-It is not intended to bypass:
-
-- licensing;
-- activation;
-- account authentication;
-- subscription checks.
-
-Those services are outside the model-repository trust workflow.
-
----
-
-# 77. User Workflow: First Unknown Request
-
-When you first encounter an unknown approved resource:
-
-1. preserve the Repeater output;
-2. preserve `Topaz_Offline_Download_Creator_Error.txt`;
-3. stop the application test if needed;
-4. restore Internet access if the machine was offline;
-5. run the current Creator;
-6. review recovery output;
-7. run the Downloader if instructed/needed;
-8. run the Verifier;
-9. restart the Repeater;
-10. repeat the application action.
-
----
-
-# 78. User Workflow: Repeated Unknown Request
-
-If the same request remains unknown after a recovery attempt:
-
-- confirm the Creator processed the correct Error.txt;
-- confirm the physical file exists;
-- confirm Discovered Assets has the expected record;
-- confirm Server Assets has the expected record;
-- confirm Manifest Index is current;
-- run Verifier;
-- confirm the current Repeater was regenerated/restarted.
-
-A repeated request usually means some part of integration remains incomplete or stale.
-
----
-
-# 79. User Workflow: Recovery Source Gone
-
-If the original source no longer exists:
-
-```text
-recovery may be impossible
-```
-
-Possible evidence to investigate:
-
-- known alternate host;
-- HTTPS twin;
-- prior repository backup;
-- legacy preserved source;
-- existing identical physical asset already in repository.
-
-Do not fabricate a replacement from an untrusted source merely to eliminate the error.
-
----
-
-# 80. User Workflow: Recovery Hash Conflict
-
-If a recovered file conflicts with an existing trusted hash:
-
-1. preserve both values;
-2. do not overwrite trusted metadata blindly;
-3. verify the exact source URL;
-4. check whether the upstream asset changed;
-5. check whether the logical identity is actually different;
-6. check aliases;
-7. resolve the trust conflict before marking fixed.
-
----
-
-# 81. User Workflow: Partial Recovery
-
-If the Creator reports that some recovery work succeeded but final reconciliation failed:
-
-- keep Error.txt;
-- keep the recovered file;
-- preserve manifests;
-- rerun the current Creator after correcting the cause;
-- allow it to repair the missing state;
-- run Verifier afterward.
-
-Do not manually remove the successful side unless required by a controlled developer investigation.
-
----
-
-# 82. User Workflow: Found but Not Fixed
-
-Interpret:
+The project intentionally distinguishes:
 
 ```text
 Found
+≠
+Fixed
 ```
 
-as:
+A resource can be found because:
+
+- a source exists;
+- a candidate downloaded;
+- physical bytes already exist.
+
+It is fixed only when the required integrity, provenance, manifest, and report state is complete.
+
+---
+
+# 54. Report Update Failure
+
+A subtle but important case is:
 
 ```text
-the project located the resource or corresponding state
-```
-
-not:
-
-```text
-everything is finished
-```
-
-If `Fixed` does not increment, review the unresolved stage.
-
----
-
-# 83. Troubleshooting: Error.txt Not Created
-
-If an unknown request occurs but no error file is produced, check:
-
-- whether the request falls inside approved discovery scope;
-- whether the Repeater actually received it;
-- whether the path is already known;
-- whether file permissions allow report creation;
-- whether the current Repeater build is running.
-
----
-
-# 84. Troubleshooting: Error.txt Cannot Be Written
-
-Check:
-
-- directory permissions;
-- read-only filesystem;
-- antivirus/endpoint protection;
-- file lock;
-- wrong working directory.
-
-Preserve the Repeater console output.
-
----
-
-# 85. Troubleshooting: Creator Ignores Error.txt
-
-Possible causes:
-
-- wrong Error.txt location;
-- wrong Creator installation directory;
-- already-fixed entry;
-- malformed entry;
-- request outside supported recovery scope;
-- current build expects a different report state.
-
-Confirm that the Creator and Repeater belong to the same release set.
-
----
-
-# 86. Troubleshooting: Recovery Downloads HTML
-
-Possible causes:
-
-- URL now redirects to a web page;
-- access denied;
-- source removed;
-- CDN behavior changed;
-- request needs a different host/path.
-
-Do not accept the downloaded page as the asset.
-
----
-
-# 87. Troubleshooting: Recovery File Hash Changes Every Attempt
-
-Possible causes:
-
-- dynamic response instead of static asset;
-- source is not the actual model file;
-- CDN personalization/error response;
-- upstream asset changing;
-- incomplete transfer.
-
-Do not commit unstable bytes as trusted recovery state without understanding the source.
-
----
-
-# 88. Troubleshooting: Discovered Assets Updated but Server Assets Did Not
-
-This is an incomplete recovery.
-
-Recommended response:
-
-```text
-preserve current state
+physical recovery succeeded
       ↓
-rerun Creator
+discovered/provenance state committed
       ↓
-allow reconciliation
+Error.txt update failed
+```
+
+The Creator reports the URL as still unresolved.
+
+It does **not** discard the durable recovered state merely to make the report and repository appear synchronized.
+
+---
+
+# 55. Next-Run Closure Without Redownload
+
+If recovery state was successfully committed but the report transition failed, the next Creator run can:
+
+```text
+find persistent trusted recovered baseline
       ↓
-run Verifier
-```
-
-Do not mark the item fixed manually.
-
----
-
-# 89. Troubleshooting: Server Assets Updated but Discovered Assets Missing
-
-Determine whether the asset is:
-
-```text
-original authoritative asset
-```
-
-or:
-
-```text
-runtime-discovered asset
-```
-
-If it was recovered dynamically and current schema requires discovery provenance, rerun Creator reconciliation.
-
----
-
-# 90. Troubleshooting: Error Marked Fixed but Verifier Fails
-
-Treat the Verifier failure as authoritative evidence that the repository is not fully consistent.
-
-Investigate:
-
-- cross-manifest state;
-- physical hash;
-- local path;
-- stale manifest;
-- stale Repeater/generated package.
-
-A `fixed` report label should never override an actual integrity failure.
-
----
-
-# 91. Troubleshooting: Recovery Keeps Redownloading Same File
-
-Check:
-
-- local file path;
-- saved SHA-256;
-- measured size;
-- provenance record;
-- manifest reconciliation;
-- partial-file cleanup;
-- whether the Creator trusts the existing recovered record.
-
-A valid recovered file should be reusable on later runs.
-
----
-
-# 92. Troubleshooting: Unsafe Partial Resume
-
-If a recovery candidate repeatedly fails after resume:
-
-- remove/quarantine the partial;
-- restart a full clean transfer;
-- ensure source/protocol is stable;
-- calculate final SHA-256;
-- rerun recovery integration.
-
----
-
-# 93. Troubleshooting: HTTP Source Works but HTTPS Twin Fails
-
-Do not automatically downgrade trust.
-
-Investigate:
-
-- whether the HTTPS twin is still valid;
-- certificate/CDN behavior;
-- redirect target;
-- host/path mismatch;
-- whether HTTP is truly the only available source.
-
-Any policy change should be deliberate.
-
----
-
-# 94. Troubleshooting: HTTPS Twin Works but Alias Missing
-
-If recovery succeeds through HTTPS but the legacy application still requests an unresolved HTTP URL:
-
-- confirm the HTTP alias was recorded;
-- confirm Server Assets includes the application-facing identity;
-- regenerate/restart the Repeater;
-- rerun Verifier.
-
----
-
-# 95. Troubleshooting: Duplicate Discovered Records
-
-Compare:
-
-- normalized URL;
-- hostname;
-- local path;
-- hash;
-- provenance.
-
-Determine whether the records are:
-
-```text
-intentional aliases
-```
-
-or:
-
-```text
-accidental duplicates
-```
-
-The Creator should reconcile rather than endlessly append duplicates.
-
----
-
-# 96. Troubleshooting: Same File Recovered Under Multiple URLs
-
-This can be valid.
-
-If:
-
-```text
-SHA-256 is identical
-```
-
-and project metadata establishes they are aliases, the repository can reuse one physical file.
-
-Do not force duplicate storage unnecessarily.
-
----
-
-# 97. Troubleshooting: New URL Uses Same Filename but Different Hash
-
-Treat it as a potentially distinct logical asset.
-
-Do not alias solely by filename.
-
----
-
-# 98. Troubleshooting: Recovery After Creator Upgrade
-
-If a previously recovered asset disappears after an upgrade:
-
-- preserve old manifests;
-- compare current migration output;
-- confirm old recovered record remained valid;
-- rerun Creator;
-- run Verifier.
-
-A stable upgrade should preserve valid discovery state.
-
----
-
-# 99. Recovery Integrity Principles
-
-The subsystem follows several core principles.
-
-## Principle 1
-
-```text
-Observed does not mean trusted.
-```
-
-## Principle 2
-
-```text
-Downloaded does not mean recovered.
-```
-
-## Principle 3
-
-```text
-Recovered file does not mean reconciled state.
-```
-
-## Principle 4
-
-```text
-Found does not mean fixed.
-```
-
-## Principle 5
-
-```text
-Existing discovered record does not prove complete recovery.
-```
-
-## Principle 6
-
-```text
-HTTP alias does not require HTTP recovery authority.
-```
-
-## Principle 7
-
-```text
-Partial bytes must preserve safe provenance.
-```
-
-## Principle 8
-
-```text
-Recovery is complete only when related manifests and physical state agree.
-```
-
-## Principle 9
-
-```text
-Verifier is the final independent checkpoint.
-```
-
----
-
-# 100. Recovery Trust Boundaries
-
-Recovery crosses multiple trust boundaries.
-
-## Request boundary
-
-```text
-application asked for it
-      ≠
-approved resource
-```
-
-## Source boundary
-
-```text
-URL exists
-      ≠
-acceptable source
-```
-
-## Transfer boundary
-
-```text
-download completed
-      ≠
-correct bytes
-```
-
-## Manifest boundary
-
-```text
-one manifest updated
-      ≠
-complete state
-```
-
-## Reporting boundary
-
-```text
-report says found
-      ≠
-verified fixed
-```
-
-Each boundary must be crossed deliberately.
-
----
-
-# 101. Recovery State Machine
-
-A simplified recovery state machine:
-
-```text
-                 ┌─────────────────────┐
-                 │ Unknown Request     │
-                 └──────────┬──────────┘
-                            │
-                            ▼
-                 ┌─────────────────────┐
-                 │ Approved Discovery? │
-                 └──────────┬──────────┘
-                        Yes │ No
-                            │
-                ┌───────────┘ └─────────┐
-                ▼                       ▼
-         ┌──────────────┐            IGNORE/
-         │   Error.txt  │            REJECT
-         └──────┬───────┘
-                │
-                ▼
-         ┌──────────────┐
-         │Select Source │
-         └──────┬───────┘
-                │
-                ▼
-         ┌──────────────┐
-         │Recover File  │
-         └──────┬───────┘
-                │
-                ▼
-         ┌──────────────┐
-         │Validate/Hash │
-         └──────┬───────┘
-                │
-                ▼
-      ┌────────────────────┐
-      │Discovered Assets   │
-      └─────────┬──────────┘
-                │
-                ▼
-      ┌────────────────────┐
-      │Server Assets       │
-      └─────────┬──────────┘
-                │
-                ▼
-      ┌────────────────────┐
-      │Reconcile           │
-      └─────────┬──────────┘
-                │
-                ▼
-      ┌────────────────────┐
-      │Update Error Status │
-      └─────────┬──────────┘
-                │
-                ▼
-      ┌────────────────────┐
-      │Verifier            │
-      └─────────┬──────────┘
-                │
-                ▼
-               PASS
-```
-
----
-
-# 102. Recovery Failure State Machine
-
-If any stage fails:
-
-```text
-failure
-   ↓
-preserve unresolved state
-   ↓
-do not over-report success
-   ↓
-rerun when cause is corrected
-```
-
-The system should be able to recover from interrupted recovery itself.
-
----
-
-# 103. Recovery Checklist
-
-For each recovered resource:
-
-- [ ] Request is within approved discovery scope.
-- [ ] Error.txt entry is preserved.
-- [ ] Candidate source is established.
-- [ ] HTTPS twin is preferred where appropriate.
-- [ ] Redirect policy is satisfied.
-- [ ] Unsafe partial state is not reused.
-- [ ] Physical file is recovered.
-- [ ] Size is measured.
-- [ ] SHA-256 is calculated.
-- [ ] Authoritative hash is checked if available.
-- [ ] Provenance is recorded.
-- [ ] Discovered Assets is updated.
-- [ ] Server Assets is updated where required.
-- [ ] Manifest Index is current.
-- [ ] Cross-manifest reconciliation succeeds.
-- [ ] Error.txt is marked fixed only after completion.
-- [ ] Downloader is run if required.
-- [ ] Verifier passes.
-- [ ] Repeater is restarted.
-- [ ] Application retest succeeds.
-
----
-
-# 104. Recovery Regression Checklist
-
-For release validation:
-
-- [ ] Unknown approved request generates correct recovery record.
-- [ ] Unapproved request does not enter recovery.
-- [ ] HTTPS twin recovery works.
-- [ ] HTTP alias is preserved.
-- [ ] HTTPS-to-HTTP downgrade is rejected when not allowed.
-- [ ] HTML/error content is rejected.
-- [ ] Partial files do not cross unsafe source boundaries.
-- [ ] Recovery SHA-256 is calculated correctly.
-- [ ] Discovered Assets write succeeds.
-- [ ] Server Assets write succeeds.
-- [ ] Simulated first-write-only failure is recoverable.
-- [ ] Retry repairs one-sided manifest state.
-- [ ] Error.txt is not falsely marked fixed.
-- [ ] Duplicate rerun remains idempotent.
-- [ ] Verifier accepts completed recovery.
-- [ ] Verifier rejects incomplete recovery.
-- [ ] Creator regeneration preserves valid recovered state.
-- [ ] Current Repeater serves the recovered asset after restart.
-
----
-
-# 105. User-Facing Recovery Summary
-
-For normal users, the recovery process can be remembered as:
-
-```text
-Unknown request
+verify physical bytes
       ↓
-Error.txt
+reconcile required Server Assets
       ↓
-Run Creator
-      ↓
-Run Downloader if needed
-      ↓
-Run Verifier
-      ↓
-Restart Repeater
-      ↓
-Retest application
+mark original URL REPORTED-FIXED
 ```
 
-Do not manually copy unknown files into place unless you are performing controlled developer work.
+without downloading the completed resource again.
+
+This makes report-update failures recoverable and idempotent.
 
 ---
 
-# 106. Recovery Responsibility Summary
+# 56. Partial Multi-Manifest Commit
 
-| Area | Responsibility |
+Recovery state can span more than one file.
+
+For a support asset, for example:
+
+```text
+Discovered Assets
+      +
+Server Assets
+```
+
+may both need updating.
+
+These writes are not one multi-file transaction.
+
+An interruption can leave only one side persisted.
+
+---
+
+# 57. Rerun Reconciliation
+
+The Creator is designed to repair a valid one-sided recovery state on a later run.
+
+For example:
+
+```text
+Discovered Assets present
+Server Assets missing
+      ↓
+Creator rerun
+      ↓
+validate discovered record
+      ↓
+re-import into Server Assets
+      ↓
+complete relationship
+```
+
+This prevents a partial commit from becoming permanent inconsistent state.
+
+---
+
+# 58. False-Fixed Prevention
+
+A persisted discovery record is not sufficient reason by itself to mark Error.txt Fixed.
+
+Before closure, the Creator confirms the required relationship is coherent.
+
+For recovered support assets:
+
+```text
+trusted bytes
++
+Discovered Assets
++
+Server Assets
+```
+
+must agree where all three are required.
+
+---
+
+# 59. Recovery of Existing Invalid Discovered Files
+
+If an existing discovered file no longer matches its recorded size/SHA-256:
+
+```text
+existing file
+      ↓
+fails trusted baseline
+      ↓
+replacement required
+```
+
+The old record is not silently updated to match the corrupted bytes.
+
+The recovery process attempts to restore a file matching the trusted established baseline/source relationship.
+
+---
+
+# 60. Recovery of Known Frozen Files
+
+The same principle applies more strongly to known frozen V2 resources.
+
+If expected size/hash do not match:
+
+```text
+current file invalid
+```
+
+The Creator does not alter the frozen digest to match the current file.
+
+It restores/repairs the physical state.
+
+---
+
+# 61. Recovery Summary
+
+At the end of a recovery run, the Creator separately reports categories such as:
+
+```text
+Downloaded
+Already present
+Aliases verified
+Route rejected
+Not permitted
+Failed
+```
+
+These categories describe different outcomes.
+
+They should not be collapsed into one generic success count.
+
+---
+
+# 62. Downloaded
+
+`Downloaded` means a recovery acquisition completed through the current workflow.
+
+For a complete recovery, this also requires final integrity/provenance recording and successful report transition.
+
+---
+
+# 63. Already Present
+
+`Already present` means the required bytes were already on disk and matched a trusted known/recovered baseline.
+
+For recovered support state, required manifest reconciliation still has to succeed before the report closes.
+
+---
+
+# 64. Aliases Verified
+
+`Aliases verified` means a proposed additional source/route relationship was independently checked against the already trusted destination bytes.
+
+The alias is added only when the candidate source produces matching content.
+
+---
+
+# 65. Route Rejected
+
+`Route rejected` means the request targeted a known route/path through an ownership relationship the project rejects.
+
+The report can transition to:
+
+```text
+REPORTED-REJECTED
+```
+
+because retrying the same wrong route as a discovery would be incorrect.
+
+---
+
+# 66. Not Permitted
+
+`Not permitted` means the URL is not eligible for automatic recovery under current policy.
+
+It remains unresolved for manual investigation or future project support.
+
+No automatic trust expansion occurs.
+
+---
+
+# 67. Failed
+
+`Failed` can represent:
+
+- network failure;
+- source unavailable;
+- integrity failure;
+- content validation failure;
+- manifest/provenance commit failure;
+- report-transition failure;
+- destination collision;
+- Server Assets reconciliation failure.
+
+The underlying diagnostic should be preserved.
+
+---
+
+# 68. Recovery Completion Result
+
+A recovery run returns complete success only when there are no:
+
+```text
+Failed
+```
+
+and no:
+
+```text
+Not permitted
+```
+
+entries.
+
+Rejected wrong-owner routes are a handled outcome rather than an unresolved automatic-recovery candidate when their report entry is successfully retired.
+
+---
+
+# 69. After Recovery
+
+After dynamic recovery changes repository state:
+
+```text
+Creator recovery/reconciliation
+      ↓
+Downloader if additional selected work exists
+      ↓
+SHA-256 Verifier
+      ↓
+restart Repeater
+      ↓
+retest application
+```
+
+The running Repeater should be restarted so it uses the newly generated/reconciled state.
+
+---
+
+# 70. Verifier Is the Final Independent Check
+
+Creator recovery can establish and commit discovered state.
+
+The Verifier then independently checks:
+
+- recovered physical file;
+- Discovered Inventory;
+- Discovered Assets;
+- Server Assets;
+- size/SHA-256 relationships;
+- cross-manifest consistency.
+
+Recovery should not replace this final independent check.
+
+---
+
+# 71. Recovery Does Not Rewrite Frozen Snapshots
+
+Runtime discovery is stored in the dynamic side manifests.
+
+It does not rewrite the frozen snapshot manifests as though the resource had always been part of the original capture.
+
+Conceptually:
+
+```text
+frozen inventory
+      remains frozen
+```
+
+while:
+
+```text
+dynamic learned state
+      remains separately mutable
+```
+
+---
+
+# 72. Future Promotion Into Frozen Inventory
+
+A later Creator release can formally add a previously discovered resource to the frozen inventory.
+
+When that happens, the frozen inventory becomes the stronger owner and the stale dynamic inventory copy is pruned.
+
+This is migration, not runtime mutation of the old frozen snapshot.
+
+---
+
+# 73. Recovery and Installation Selection
+
+Dynamic recovery/discovery state remains mandatory regardless of which optional application/version groups are selected.
+
+This allows runtime observations to survive even when the active installation profile is smaller than the complete preserved frozen inventory.
+
+Selection does not disable recovery infrastructure.
+
+---
+
+# 74. Recovery and Backups
+
+Do not establish the main trusted backup point immediately after a new resource merely downloads.
+
+Preferred sequence:
+
+```text
+recovery complete
+      ↓
+Verifier PASS
+      ↓
+server test PASS
+      ↓
+no unresolved recovery state
+      ↓
+backup
+```
+
+Preserve dynamic manifests and Error.txt/report state with the physical repository.
+
+---
+
+# 75. Do Not Manually Clear Error.txt
+
+Deleting Error.txt can hide unresolved recovery work.
+
+If an entry cannot be recovered automatically, preserve it until:
+
+- the problem is intentionally resolved;
+- the route is formally rejected;
+- the project is updated to support it;
+- the entry is intentionally reviewed and retired.
+
+Absence of the report is not proof that recovery succeeded.
+
+---
+
+# 76. Do Not Manually Create Discovered Records
+
+A manually created record can bypass:
+
+- host/path validation;
+- source policy;
+- measured integrity;
+- provenance;
+- manifest partition rules;
+- Server Assets reconciliation.
+
+Use the Creator recovery workflow instead.
+
+---
+
+# 77. Do Not Treat HTTP 200 as Recovery Success
+
+A successful HTTP response can still contain:
+
+- HTML;
+- an error document;
+- stale bytes;
+- unrelated bytes;
+- a redirect to an unapproved source.
+
+Recovery success requires the full applicable integrity and provenance checks.
+
+---
+
+# 78. Do Not Treat a Matching Filename as Recovery Success
+
+A discovered URL resolving to a filename that already exists does not prove they are the same asset.
+
+The alias-verification flow exists specifically to test that relationship before adding ownership.
+
+---
+
+# 79. Recovery Troubleshooting: Download Blocked by Hosts File
+
+If the Creator prints that recovery is blocked because Topaz hosts are mapped locally:
+
+1. stop/finish the Repeater test;
+2. remove or comment out the listed local host mappings;
+3. restore normal upstream name resolution;
+4. rerun the Creator recovery;
+5. restore local server routing afterward through the generated launcher.
+
+Do not bypass this protection by pointing recovery at the local Repeater.
+
+---
+
+# 80. Recovery Troubleshooting: HTTP Twin Unavailable
+
+If an observed HTTP URL has no usable approved HTTPS twin:
+
+```text
+leave unresolved
+```
+
+Do not manually downgrade the recovery source merely to close Error.txt.
+
+The correct outcome is visible unresolved state.
+
+---
+
+# 81. Recovery Troubleshooting: Existing Bytes Differ
+
+If a new source candidate differs from an existing trusted destination:
+
+- preserve the trusted existing file;
+- preserve the unresolved report;
+- investigate the source/route/version relationship.
+
+Do not overwrite the trusted file to force the new URL to work.
+
+---
+
+# 82. Recovery Troubleshooting: Repeats After "Success"
+
+If the same URL reappears after an apparent recovery, check:
+
+- Error.txt transition;
+- Discovered Inventory/Assets;
+- Server Assets;
+- physical file size/SHA-256;
+- Repeater regeneration/restart;
+- Verifier result.
+
+A repeated request often indicates stale runtime state or an incomplete recovery relationship.
+
+---
+
+# 83. Recovery Troubleshooting: Report Would Not Mark Fixed
+
+If the bytes and manifest state were committed but Error.txt remained unresolved:
+
+1. preserve the existing recovered state;
+2. rerun the Creator;
+3. allow it to verify/reconcile that state;
+4. let the current report transition close the URL;
+5. rerun the Verifier.
+
+A second download should not be required merely because the report update failed.
+
+---
+
+# 84. Recovery Troubleshooting: Partial Is Discarded
+
+This can be intentional.
+
+A partial is discarded when the Creator cannot prove that its bytes belong to the current acceptable source/object relationship.
+
+For first-time hashless discovery, only authenticated checkpointed partial state is eligible for cross-run resume.
+
+---
+
+# 85. Recovery Troubleshooting: Curl Required
+
+For first-time hashless authority establishment, the current recovery path requires the transfer behavior needed to capture and bind the initial authenticated response body.
+
+If that required backend capability is unavailable, the Creator leaves the new authority unestablished rather than weakening the trust model.
+
+Known SHA-pinned recovery has different resume evidence because the final authoritative digest is already known.
+
+---
+
+# 86. Recovery Principles
+
+```text
+Unknown does not mean trusted.
+```
+
+```text
+Observed HTTP does not establish first-time authority.
+```
+
+```text
+Use the exact approved HTTPS twin when recovering an HTTP request.
+```
+
+```text
+No HTTPS twin means no silent plaintext bootstrap.
+```
+
+```text
+Existing bytes do not automatically belong to a new source URL.
+```
+
+```text
+Verify aliases with an isolated comparison candidate.
+```
+
+```text
+Recovered bytes must have durable provenance.
+```
+
+```text
+Discovered Inventory and Discovered Assets remain separate.
+```
+
+```text
+Support recovery can require Server Assets reconciliation.
+```
+
+```text
+Found is not Fixed.
+```
+
+```text
+Report closure follows durable recovery state.
+```
+
+```text
+A report-update failure must not erase already committed trusted recovery state.
+```
+
+```text
+Reruns must reconcile interrupted multi-file recovery.
+```
+
+```text
+Verifier remains the final independent confirmation.
+```
+
+---
+
+# 87. Responsibility Summary
+
+| Area | Recovery responsibility |
 | --- | --- |
-| **Repeater** | Observe approved unknown runtime requests |
-| **Error.txt** | Preserve unresolved recovery work |
-| **Creator** | Analyze, recover, record, migrate, and reconcile |
-| **Recovery source logic** | Choose acceptable retrieval source |
-| **HTTPS twin logic** | Prefer secure equivalent where appropriate |
-| **Physical recovery** | Retrieve candidate bytes safely |
-| **Integrity** | Measure size and calculate/check SHA-256 |
-| **Provenance** | Preserve origin and retrieval relationships |
-| **Discovered Assets** | Record trusted learned state |
-| **Server Assets** | Make reconciled asset available to runtime serving |
-| **Manifest Index** | Anchor current generated manifest state |
-| **Downloader** | Acquire/repair repository content when required |
-| **Verifier** | Independently confirm final consistency |
-| **Repeater restart** | Load and serve the new recovered state |
+| **Repeater** | Observe approved unresolved runtime requests |
+| **Error.txt** | Preserve unresolved request evidence |
+| **Creator** | Validate request and coordinate recovery |
+| **Route ownership** | Reject known paths through invalid owners |
+| **Hosts-file check** | Prevent recovery from looping into the local server |
+| **HTTPS recovery** | Establish acceptable upstream acquisition |
+| **Partial checkpoints** | Preserve only authenticated resumable discovery state |
+| **Content validation** | Reject unusable/error response bodies |
+| **Discovered Inventory** | Preserve recovered model/package state |
+| **Discovered Assets** | Preserve recovered support/static state |
+| **Server Assets** | Preserve server-visible support ownership where required |
+| **Provenance** | Preserve accepted source relationship(s) |
+| **REPORTED-FIXED** | Close an Error.txt URL only after required recovery state succeeds |
+| **REPORTED-REJECTED** | Retire a wrong-owner known-route request |
+| **Verifier** | Independently confirm final physical/manifest state |
 
 ---
 
-# 107. Where to Go Next
+# 88. Where to Go Next
 
-The next page defines the project's overall integrity hierarchy and explains what evidence is required before a file, manifest, recovered asset, or repository state is considered trusted:
+The next page documents the trust rules used to decide when repository state is acceptable:
 
 **[12. Integrity & Trust Model](Integrity-and-Trust-Model)**
 
 Related pages:
 
-- **[Manifests & Asset Inventory](Manifests-and-Asset-Inventory)**
-- **[HTTPS Server / Repeater](HTTPS-Server-and-Repeater)**
 - **[Offline Download Creator](Offline-Download-Creator)**
 - **[Downloader](Downloader)**
 - **[SHA-256 Verifier](SHA-256-Verifier)**
-- **[Testing & Self-Test](Testing-and-Self-Test)**
+- **[HTTPS Server / Repeater](HTTPS-Server-and-Repeater)**
+- **[Manifests & Asset Inventory](Manifests-and-Asset-Inventory)**
+- **[Integrity & Trust Model](Integrity-and-Trust-Model)**
 - **[Troubleshooting](Troubleshooting)**
+- **[Testing & Self-Test](Testing-and-Self-Test)**
 - **[Developer / Engineering Notes](Developer-and-Engineering-Notes)**
 
 ---
