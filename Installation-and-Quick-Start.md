@@ -1,235 +1,325 @@
 # Installation & Quick Start
 
-> This page covers the normal first-time setup of the **Topaz Offline Download Server**, from running the Creator to verifying the repository and starting the local HTTPS server.
+> This page covers the normal first-time setup of the **Topaz Offline Download Server**, from running the Creator and choosing the required application versions through downloading, verification, local HTTPS setup, and the first application test.
 
-For a system overview, see **[Home](Home)**.
+For a project overview, see **[Home / Project Overview](Home)**.
 
 ---
 
-## Overview
+# 1. Current Implementation
+
+```text
+Topaz Offline Download Creator 7.0.3
+Build 262
+```
+
+This page describes the normal user workflow for the current release.
+
+The current Creator and the Downloader, Verifier, Repeater, manifests, and launchers it generates are intended to operate as one matched release set.
+
+---
+
+# 2. Installation Overview
 
 A normal first-time installation follows this sequence:
 
 ```text
 Creator
    ↓
+Application/version selection
+   ↓
 Generated tools and manifests
    ↓
 Downloader
    ↓
-Complete offline repository
+Selected offline repository
    ↓
 SHA-256 Verifier
    ↓
 Verified repository
    ↓
-Certificate / HTTPS setup
+Repeater launcher
+   ↓
+Local HTTPS setup
    ↓
 Network / hosts setup
    ↓
-Server Repeater
+Repeater Server
    ↓
 Topaz application test
    ↓
-Recovery of any previously unknown assets
+Recovery of any approved unknown assets
 ```
 
 The important rule is:
 
-> **Build and verify the repository before depending on it for offline operation.**
-
-The local server can only serve resources that are present in the repository or that have been successfully recovered.
+> **Build and verify the selected repository before depending on it for offline model/resource serving.**
 
 ---
 
-# 1. Before You Begin
-
-## Requirements
+# 3. Before You Begin
 
 You will need:
 
 - a supported Windows, Linux, or macOS system;
 - Python 3 capable of running the Creator and generated Python tools;
-- enough free storage for the Topaz model repository;
-- Internet access during the initial download and any later recovery work;
-- permission to install a local HTTPS certificate when requested;
-- permission to configure local hostname routing or the system hosts file;
-- the current release of the **Topaz Offline Download Creator**.
+- Internet access for the initial repository build;
+- enough free storage for the application/version groups you select;
+- permission to install the local project Root CA when required;
+- permission to configure local hostname routing when required;
+- the current Creator release.
 
-The initial repository can be large. Make sure the destination filesystem has sufficient free space before beginning.
-
----
-
-## Internet Access
-
-The **initial repository build requires Internet access** because the Downloader must retrieve the known Topaz assets.
-
-Internet access may also be required later when:
-
-- repairing a missing file;
-- replacing a file that fails integrity validation;
-- recovering a newly discovered asset;
-- updating the repository after the Creator gains new inventory information.
-
-Once the required assets are present, validated, and served locally, normal model delivery can occur from the offline repository.
-
-This project does not replace unrelated Topaz services such as licensing or account services.
+The selectable installation profile can reduce the amount of data required compared with downloading every preserved application generation.
 
 ---
 
-# 2. Choose the Server Location
+# 4. Internet Access
 
-Choose a permanent directory for the Topaz Offline Download Server.
+Internet access is required when the project needs to retrieve upstream resources.
 
-For example:
+This normally includes:
+
+- the first repository build;
+- missing-file repair;
+- replacement of an invalid file;
+- recovery of a newly discovered resource;
+- acquisition required after changing the selected application profile.
+
+After the required resources have been downloaded and verified, normal model/resource delivery can occur from the local repository.
+
+This does not make unrelated account, activation, licensing, update, or cloud services offline.
+
+---
+
+# 5. Choose a Permanent Project Location
+
+Choose a stable parent directory for the project.
+
+Examples:
 
 ```text
-C:\TopazServer
+C:\TopazProject
 ```
 
 or:
 
 ```text
-/home/user/TopazServer
+/home/user/topaz-project
 ```
 
-The exact path is your choice.
+For this page, that directory is referred to as:
 
-Avoid moving the repository unnecessarily after setup. A stable location makes it easier to preserve:
+```text
+<ProjectRoot>
+```
 
-- generated configuration;
+Place the Creator source in this parent directory.
+
+The Creator then generates the runtime repository beneath:
+
+```text
+<ProjectRoot>/TopazServer/
+```
+
+Keeping the complete project tree in a stable location simplifies preservation of:
+
+- the Creator source;
+- downloaded assets;
 - manifests;
-- downloaded models;
+- generated programs;
+- recovery state;
 - certificates;
-- logs;
-- recovery records;
+- reports;
 - platform launchers.
 
-For the remainder of this page, the chosen directory is referred to as:
-
-```text
-<TopazServer>
-```
+Avoid manually separating `TopazServer/Config/`, `TopazServer/Manifests/`, `TopazServer/Mirror/`, or the certificate directories from the generated `TopazServer/` tree.
 
 ---
 
-# 3. Place the Creator in the Server Directory
+# 6. Place the Creator in the Project Directory
 
-Place the current Creator Python file in the server directory.
-
-A release filename may look similar to:
+Place:
 
 ```text
-Topaz_Offline_Download_Creator-7.x.x(262).py
+Topaz_Offline_Download_Creator-7.0.3(262).py
 ```
 
-The exact version number and build number depend on the release you downloaded.
+in the chosen parent project directory.
 
-Example layout before the first run:
+Before the first run:
 
 ```text
-<TopazServer>\
-└── Topaz_Offline_Download_Creator-7.x.x(262).py
+<ProjectRoot>/
+└── Topaz_Offline_Download_Creator-7.0.3(262).py
 ```
+
+The Creator itself does **not** need to be placed inside an already-existing `TopazServer/` directory.
+
+After generation, the layout becomes conceptually:
+
+```text
+<ProjectRoot>/
+│
+├── Topaz_Offline_Download_Creator-7.0.3(262).py
+│
+└── TopazServer/
+    ├── Mirror/
+    ├── Config/
+    ├── Manifests/
+    ├── Certs/
+    ├── CA/
+    ├── Client-CA/
+    └── additional generated/runtime state
+```
+
+On Windows, quote the Creator filename because it contains parentheses.
 
 ---
 
-# 4. Run the Offline Download Creator
+# 7. Run the Creator
 
-The Creator is the starting point for the entire system.
-
-Its normal job is to:
-
-- create the supporting directory structure;
-- generate the Downloader;
-- generate the SHA-256 Verifier;
-- generate the HTTPS Server / Repeater;
-- generate platform helpers and launchers;
-- write the current manifests and inventory data;
-- install embedded support resources;
-- validate the generated package.
-
-The normal end-user Creator run does **not** require developer-only test arguments.
-
----
+Run the Creator from its parent project directory.
 
 ## Windows
-
-Open PowerShell or Command Prompt and change to the server directory.
 
 Example:
 
 ```powershell
-cd C:\TopazServer
+cd C:\TopazProject
+py ".\Topaz_Offline_Download_Creator-7.0.3(262).py"
 ```
 
-Run the Creator through Python:
+If the Python launcher is unavailable:
 
 ```powershell
-py ".\Topaz_Offline_Download_Creator-7.x.x(262).py"
+python ".\Topaz_Offline_Download_Creator-7.0.3(262).py"
 ```
 
-If `py` is not available but `python` is:
+Do not attempt to run the `.py` filename directly in PowerShell without invoking Python.
 
-```powershell
-python ".\Topaz_Offline_Download_Creator-7.x.x(262).py"
+## Linux / macOS
+
+Example:
+
+```bash
+cd /path/to/topaz-project
+python3 "Topaz_Offline_Download_Creator-7.0.3(262).py"
 ```
 
-### Important PowerShell note
+The normal user run does not require developer self-test arguments.
 
-When the filename contains parentheses, do not try to run it as an unquoted command such as:
+After the Creator completes, the generated runtime programs and launchers are located beneath:
 
-```powershell
-.\Topaz_Offline_Download_Creator-7.x.x(262).py
+```text
+<ProjectRoot>/TopazServer/Config/
 ```
 
-PowerShell can interpret the parentheses as part of its own syntax.
+The physical offline repository is located beneath:
 
-Running the file through Python with the path in quotes avoids that problem:
-
-```powershell
-py ".\Topaz_Offline_Download_Creator-7.x.x(262).py"
+```text
+<ProjectRoot>/TopazServer/Mirror/
 ```
+
+For the complete layout, see **[Directory Structure](Directory-Structure)**.
 
 ---
 
-## Linux
+# 8. Application / Version Selection
 
-Change to the server directory:
+Before downloading, the Creator asks which application families and versions are being installed.
 
-```bash
-cd /path/to/TopazServer
+The selection system lets the complete preserved inventory remain available without requiring every optional application generation to be downloaded.
+
+The Creator currently supports selection among groups such as:
+
+## Legacy
+
+When legacy support is enabled, individual choices include:
+
+- Gigapixel 8.4.4;
+- Photo AI 4.0.1;
+- Video AI 7.1.5;
+- Sharpen 4.1.0.
+
+## Current preserved application groups
+
+Independent choices include:
+
+- Gigapixel 1.3.1;
+- Photo 1.6.1;
+- Video.
+
+For current Video, choose one of:
+
+```text
+1.6.1
 ```
 
-Run:
+or:
 
-```bash
-python3 "Topaz_Offline_Download_Creator-7.x.x(262).py"
+```text
+1.7.0
 ```
+
+The current Video selection is intentionally mutually exclusive.
 
 ---
 
-## macOS
+# 9. Version Numbering Note
 
-Change to the server directory:
+Do not infer chronological order only from the numeric version.
 
-```bash
-cd /path/to/TopazServer
-```
+In particular:
 
-Run:
+> **Gigapixel 8.x belongs to the older pre-reset generation; Gigapixel 1.x is the later numbering line.**
 
-```bash
-python3 "Topaz_Offline_Download_Creator-7.x.x(262).py"
-```
+The Creator labels older 8.x resources as legacy accordingly.
+
+See **[Supported Applications & Versions](Supported-Applications-and-Versions)** for compatibility details.
 
 ---
 
-# 5. Confirm the Generated Package
+# 10. Mandatory Project State
 
-After a successful Creator run, the server directory should contain the generated project files and configuration.
+Some project state is not optional even when application groups are excluded.
 
-The generated tools include:
+The selection system keeps required dynamic state enabled for:
+
+- Error.txt recovery;
+- discovered inventory;
+- discovered assets.
+
+These are part of the repository architecture rather than optional application packages.
+
+The installation profile therefore changes which optional assets are required without disabling recovery infrastructure.
+
+---
+
+# 11. Why Selection Matters
+
+Without selection, preserving every supported generation can require a very large repository.
+
+Selection allows:
+
+```text
+full preserved reference inventory
+        ↓
+choose only required application groups
+        ↓
+smaller active download requirement
+```
+
+The integrity standard does not change.
+
+A selected file is still subject to the same size, SHA-256, manifest, and repository checks that apply when the full inventory is active.
+
+---
+
+# 12. Creator Generation
+
+After selection, the Creator generates and reconciles the project package.
+
+This includes the major generated programs:
 
 ```text
 Topaz_Offline_Download_Creator_Downloader.py
@@ -237,192 +327,196 @@ Topaz_Offline_Download_Creator_SHA256_Verifier.py
 Topaz_Offline_Download_Creator_Server_Repeater.py
 ```
 
-These are normally generated beneath the project's configuration area.
+as well as:
 
-A typical conceptual layout is:
+- manifests;
+- installation-selection state;
+- platform launchers;
+- certificate helpers;
+- embedded resources;
+- reports/configuration required by the current package.
+
+Do not manually mix generated files from older builds.
+
+---
+
+# 13. Review Creator Completion
+
+Before moving to the Downloader, confirm that the Creator completes without an unresolved fatal error.
+
+The Creator validates generated state before normal use.
+
+If generation fails:
 
 ```text
-<TopazServer>\
-│
-├── Topaz_Offline_Download_Creator-7.x.x(262).py
-│
-├── Config\
-│   ├── Topaz_Offline_Download_Creator_Downloader.py
-│   ├── Topaz_Offline_Download_Creator_SHA256_Verifier.py
-│   ├── Topaz_Offline_Download_Creator_Server_Repeater.py
-│   ├── manifests / inventory files
-│   └── platform helpers
-│
-├── Certs\
-│   └── certificate files and removal helpers
-│
-└── downloaded / mirrored Topaz resources
+stop
+↓
+resolve Creator error
+↓
+rerun Creator
 ```
 
-The exact generated layout may contain additional directories and files.
-
-Do not remove generated manifests simply because they are not directly used by the Topaz application. They are part of the repository's integrity and recovery system.
-
-For a complete layout, see **[Directory Structure](Directory-Structure)**.
+Do not continue by manually assembling missing generated files from another release.
 
 ---
 
-# 6. Run the Downloader
+# 14. Run the Downloader
 
-The Downloader builds the actual offline repository.
+The Downloader builds the physical repository required by the selected profile.
 
-Its responsibilities include:
+Use the generated Downloader or the generated platform launcher intended for the current package.
 
-- downloading known assets;
-- checking existing files;
-- validating authoritative file sizes where available;
-- validating authoritative SHA-256 hashes where available;
-- rejecting files that do not satisfy required integrity information;
-- retrying recoverable failures;
-- repairing missing or invalid files;
-- preserving information needed by the later verification process.
+The Downloader handles:
 
-The generated Downloader is intended to run standalone with no normal command-line arguments.
+- existing valid files;
+- missing files;
+- partial transfers;
+- resume where allowed;
+- repair;
+- final validation;
+- selected inventory requirements;
+- recovered/discovered state where applicable.
+
+A successful network transfer alone is not considered enough.
 
 ---
 
-## Windows
+# 15. Let the Downloader Finish
 
-From PowerShell:
+During the initial build, large assets can require significant storage and transfer time.
 
-```powershell
-cd C:\TopazServer\Config
-py ".\Topaz_Offline_Download_Creator_Downloader.py"
+Avoid:
+
+- manually changing `.part` files;
+- moving files while they are being written;
+- manually replacing destination files;
+- editing generated manifests during the download.
+
+The Downloader now treats filesystem path and object identity as part of its integrity model.
+
+Let it control its managed staging and promotion paths.
+
+---
+
+# 16. Interrupted Downloads
+
+If the Downloader is interrupted, some eligible partial state can be preserved for later handling.
+
+However:
+
+```text
+.part exists
+      ≠
+safe to resume
 ```
 
+The Downloader decides whether a retained partial can be reused.
+
+Hashless or incompatible partial state can be restarted instead.
+
+Do not manually rename `.part` files into final assets.
+
 ---
 
-## Linux / macOS
+# 17. Downloader Completion
 
-```bash
-cd /path/to/TopazServer/Config
-python3 "Topaz_Offline_Download_Creator_Downloader.py"
+At the end of the Downloader run, review unresolved results.
+
+A useful state is:
+
+```text
+required selected files present
++
+downloads/repairs complete
++
+no unresolved fatal acquisition failure
 ```
 
+If a file remains missing or invalid, resolve it before treating the repository as complete.
+
 ---
 
-## During the Initial Download
+# 18. Run the SHA-256 Verifier
 
-The first run may take a significant amount of time depending on:
+After the Downloader completes, run the generated Verifier.
 
-- available bandwidth;
+Its purpose is independent confirmation of:
+
+- expected files;
 - selected inventory;
-- disk speed;
-- number of files already present;
-- server response time;
-- retry activity.
+- file size;
+- authoritative SHA-256 where available;
+- Manifest Index integrity;
+- Server Assets;
+- Discovered Assets;
+- cross-manifest relationships.
 
-Let the Downloader finish and review its final summary.
-
-A later rerun should not blindly redownload every valid file. Existing assets can be checked against the available integrity information and retained when they already satisfy the required state.
+The Verifier should be run even when the Downloader reported success.
 
 ---
 
-# 7. Understand Download Integrity
+# 19. What a Verifier PASS Means
 
-A completed transfer is not automatically considered a valid repository file.
+A clean Verifier result means the currently required repository state satisfies the current integrity and consistency rules.
 
-The Downloader may have one or more authoritative properties for an asset:
+It does not mean that every future application request is already represented.
+
+A new application feature can still reveal an additional approved resource later.
+
+---
+
+# 20. Do Not Ignore Manifest Failures
+
+A manifest failure is not equivalent to a missing model file.
+
+If the Verifier rejects manifest state:
 
 ```text
-Expected filename
-Expected URL
-Expected size
-Expected SHA-256
+do not manually edit expected hashes
+do not force verification to continue
 ```
 
-Where an authoritative SHA-256 exists, the file must match it before being accepted as the expected asset.
+Instead:
+
+```text
+rerun matching Creator
+        ↓
+allow reconciliation
+        ↓
+run Downloader if needed
+        ↓
+rerun Verifier
+```
+
+---
+
+# 21. Start the Repeater Using the Generated Launcher
+
+After the repository verifies cleanly, use the platform launcher generated by the Creator.
+
+Do not run a `.bat` file with Python.
 
 Conceptually:
 
-```text
-Download completed
-       ↓
-Size check
-       ↓
-SHA-256 check
-       ↓
-Integrity accepted
-       ↓
-File becomes usable repository content
-```
-
-A file that downloads successfully but fails the required integrity test is not equivalent to a valid repository asset.
-
-For the detailed trust rules, see **[Integrity & Trust Model](Integrity-and-Trust-Model)**.
-
----
-
-# 8. Run the SHA-256 Verifier
-
-After the Downloader finishes, run the independent SHA-256 Verifier.
-
-The Verifier is a separate check of the repository and its manifest relationships.
-
-It should be run:
-
-- after the initial download;
-- after a major repair;
-- after recovery of newly discovered assets;
-- after manually restoring repository contents;
-- before treating a repository backup as known-good.
-
-The generated Verifier normally runs with no arguments.
-
----
-
 ## Windows
 
-```powershell
-cd C:\TopazServer\Config
-py ".\Topaz_Offline_Download_Creator_SHA256_Verifier.py"
-```
+Run the generated Windows Repeater launcher through Windows.
+
+## Linux
+
+Run the generated shell launcher.
+
+## macOS
+
+Run the generated `.command`/shell launcher appropriate to the package.
+
+Use the actual generated filename in the current package rather than relying on an older copied launcher name.
 
 ---
 
-## Linux / macOS
+# 22. Repeater Startup Stages
 
-```bash
-cd /path/to/TopazServer/Config
-python3 "Topaz_Offline_Download_Creator_SHA256_Verifier.py"
-```
-
----
-
-## What a Successful Verification Means
-
-A clean verification should establish that the repository and the currently pinned manifest information agree.
-
-Depending on the release, the Verifier may report separate results for:
-
-- manifest/database validation;
-- physical files;
-- SHA-256 integrity;
-- discovered assets;
-- cross-manifest consistency;
-- missing resources;
-- repaired resources.
-
-Do not judge success from one line in the output alone.
-
-Review the final summary and confirm that there are no unresolved integrity conflicts or required missing files.
-
-Detailed Verifier output is documented on **[SHA-256 Verifier](SHA-256-Verifier)**.
-
----
-
-# 9. Start with the Generated Platform Launcher
-
-For normal use, prefer the generated platform launcher where available.
-
-The launchers coordinate the local server setup in the expected order.
-
-The setup is conceptually divided into:
+The generated launcher/server flow is organized conceptually as:
 
 ```text
 [1/3] Local HTTPS Setup
@@ -430,99 +524,159 @@ The setup is conceptually divided into:
 [3/3] Repeater Server
 ```
 
-The generated launcher may prompt before beginning the server process.
+The exact console wording can vary slightly.
 
-Use the launcher appropriate for your platform:
-
-- Windows: `.bat`
-- Linux: `.sh`
-- macOS: `.command`
-
-### Windows note
-
-A `.bat` file must be run by Windows / `cmd.exe`.
-
-Do **not** run a `.bat` file through Python.
+These stages configure platform integration around the generated Repeater.
 
 ---
 
-# 10. Local HTTPS Certificate Setup
+# 23. Current Certificate Model
 
-The Server Repeater uses HTTPS because supported Topaz applications expect HTTPS endpoints.
-
-The project therefore creates and uses a local certificate for the replacement server.
-
-On the first run, the launcher or Server Repeater performs certificate preflight and may ask whether the certificate should be installed.
-
-For example, the workflow is conceptually:
+The current release uses:
 
 ```text
-Certificate status checked
+Topaz Offline Root CA
         ↓
-Install certificate now? (Y/N)
-        ↓
-Y
-        ↓
-Operating-system trust installation
-        ↓
-Local certificate installation verified
+CA-signed local HTTPS server certificate
 ```
 
----
+The Root CA is the local trust anchor.
 
-## Windows Certificate Installation
-
-Windows may display a User Account Control prompt when certificate installation requires elevation.
-
-Approve the elevation only when you intentionally requested certificate installation.
-
-Once the correct certificate is installed, later runs should recognize the existing current certificate rather than reinstalling it unnecessarily.
+The server certificate is a separate short-lived leaf certificate used by the Repeater.
 
 ---
 
-## Linux Certificate Installation
+# 24. Root CA Lifetime
 
-Normal server startup should not require running the entire Repeater as root.
+The current Root CA is intentionally short-lived.
 
-Elevation is used only when required for operations such as installing the certificate into the system trust store.
-
-The expected sequence is:
+Its validity is up to approximately:
 
 ```text
-Ask whether to install certificate
-        ↓
-User chooses Yes
-        ↓
-Request sudo only when needed
+4 hours
 ```
 
-You should not need to start the entire server with `sudo` merely to operate the Repeater.
+When that Root CA is renewed, the public Root CA must be trusted again on clients that need to connect to the Repeater.
+
+Only the public Root CA certificate should be installed into a client trust store.
+
+The Root CA private key remains server-side.
 
 ---
 
-## macOS Certificate Installation
+# 25. Server Certificate Rotation
 
-The platform launcher handles the macOS certificate workflow and may request administrator authorization when the local trust store must be modified.
+The CA-signed server certificate remains much shorter-lived.
+
+It rotates on approximately a:
+
+```text
+30-minute
+```
+
+policy.
+
+The Repeater prepares current TLS material at startup and replaces the server certificate when required.
+
+The rotating leaf is not intended to be imported into the trusted root store.
 
 ---
 
-## Certificate Removal
+# 26. Certificate Installation Status
 
-The generated certificate area contains managed removal helpers.
+During Local HTTPS Setup, the Repeater reports certificate state such as:
 
-Use the project-provided removal helper when you intentionally want to remove the locally installed certificate.
+```text
+Certificate Installation (Local): REQUIRED
+```
 
-See **[Certificates & Local HTTPS](Certificates-and-Local-HTTPS)** before manually deleting certificate material.
+or:
+
+```text
+Certificate Installation (Local): CURRENT
+```
+
+`CURRENT` means the required local Root CA trust state is already present for the current CA.
+
+A new/renewed Root CA can require installation again.
 
 ---
 
-# 11. Configure Network / Hostname Routing
+# 27. Certificate Consent and Elevation
 
-The Topaz application must send supported model requests to the local Server Repeater rather than to the original remote server.
+The intended interaction is:
 
-The project can use local hostname routing so supported Topaz hostnames resolve to the local server.
+```text
+ask user whether to install
+        ↓
+user chooses Yes
+        ↓
+request administrator/root authorization
+        ↓
+install trusted Root CA
+        ↓
+verify installation
+```
 
-Known Topaz infrastructure handled by the project has included:
+The project should not request elevated privileges before the user agrees to the trust-store change.
+
+---
+
+# 28. Windows Certificate Setup
+
+On Windows, certificate installation can trigger UAC.
+
+If UAC is canceled:
+
+```text
+installation not complete
+```
+
+Retry the generated helper/launcher when ready.
+
+Do not treat canceled elevation as a successful trust installation.
+
+---
+
+# 29. Linux Certificate Setup
+
+On Linux:
+
+```text
+launcher starts as normal user
+        ↓
+asks whether certificate installation is desired
+        ↓
+sudo only after Yes
+        ↓
+trust-store update
+        ↓
+installation verification
+        ↓
+normal runtime
+```
+
+The Repeater should not remain unnecessarily root after privileged setup.
+
+Supported trust-store integration depends on the Linux family and available system tools.
+
+---
+
+# 30. macOS Certificate Setup
+
+On macOS, the generated setup can request administrator authorization to install the project Root CA into the appropriate system trust context.
+
+After installation, allow the launcher to complete its verification before assuming HTTPS trust is ready.
+
+---
+
+# 31. Network / Hosts Setup
+
+The Repeater needs supported Topaz hostnames to resolve to the local server.
+
+The generated launcher handles the project's expected hostname-routing setup.
+
+Typical known host families include:
 
 ```text
 models.topazlabs.com
@@ -534,419 +688,312 @@ et.topazlabs.com
 api.topaz-labs.net
 ```
 
-The exact host set is controlled by the current project data and may evolve.
-
-Use the generated network / hosts setup rather than manually inventing hostname entries.
-
-The server can be used for:
-
-- the same local machine; or
-- a configured local network / LAN installation where supported.
-
-The correct local or LAN IPv4 address must be used for the selected setup.
-
-For the detailed routing model, see **[HTTPS Server / Repeater](HTTPS-Server-and-Repeater)**.
+Use generated current routing state rather than maintaining a separate hand-written list when possible.
 
 ---
 
-# 12. Start the Server Repeater
+# 32. Start the Repeater
 
-Once HTTPS and network setup are ready, start the Server Repeater.
+After certificate and hostname setup succeeds, the launcher starts the generated Server Repeater.
 
-The generated Repeater can also be run directly with no normal arguments.
+The Repeater:
 
----
+- accepts known local application requests;
+- maps approved host/path routes to repository resources;
+- serves existing local assets;
+- records approved unresolved requests;
+- maintains host-aware HTTPS behavior.
 
-## Windows
-
-```powershell
-cd C:\TopazServer\Config
-py ".\Topaz_Offline_Download_Creator_Server_Repeater.py"
-```
-
----
-
-## Linux / macOS
-
-```bash
-cd /path/to/TopazServer/Config
-python3 "Topaz_Offline_Download_Creator_Server_Repeater.py"
-```
-
-For normal operation, the generated platform launcher is preferred because it coordinates the surrounding setup.
+Leave the Repeater running while testing the application.
 
 ---
 
-## Server Startup
+# 33. First Application Test
 
-A normal startup should establish:
+Launch one of the application versions included in the selected profile.
 
-- local HTTP/HTTPS listeners as required by the current configuration;
-- the current server certificate;
-- hostname-specific HTTPS handling;
-- local resource routes;
-- access to the offline repository.
+Exercise representative model-dependent features.
 
-Keep the server window open while testing a Topaz application.
+Watch the Repeater output for:
 
----
+- known requests served successfully;
+- unresolved approved requests;
+- unexpected hostname/path behavior;
+- TLS failures;
+- missing repository files.
 
-# 13. Test a Topaz Application
-
-Once the server is running:
-
-1. start a supported Topaz application;
-2. select a feature that requires one or more AI models;
-3. watch the Server Repeater output;
-4. confirm that the expected model/resource requests are being served locally;
-5. test multiple features if the application uses different model families.
-
-The first test should be performed with a repository that has already passed verification.
+A single application launch does not prove complete compatibility.
 
 ---
 
-## What You Want to See
+# 34. If the Application Requests an Unknown Resource
 
-A successful request should be resolved to an existing local resource and served by the Repeater.
-
-Conceptually:
+If an approved unknown request is recorded:
 
 ```text
-Topaz application
+application request
       ↓
-requests model URL
+Repeater records unresolved state
       ↓
-hostname resolves locally
+stop/finish runtime test
       ↓
-Repeater receives request
+restore Internet access if needed
       ↓
-matching repository asset found
+rerun Creator
       ↓
-local asset returned
+recovery / reconciliation
+      ↓
+run Downloader if required
+      ↓
+run Verifier
+      ↓
+restart Repeater
+      ↓
+retest application
 ```
 
-The application should not need to redownload a model from the public Internet when the required validated asset is already available locally and its request is correctly routed to the Repeater.
+Do not manually mark the request fixed merely because a file was downloaded.
 
 ---
 
-# 14. Testing Offline Operation
+# 35. Found vs. Fixed
 
-After the repository is complete and local serving is confirmed, you may test model delivery without normal Internet access.
-
-The purpose of this test is to confirm that the required model/resource requests are being satisfied from the local repository.
-
-Do not confuse model delivery with unrelated application functionality.
-
-A Topaz application may still have separate requirements involving:
-
-- account sign-in;
-- licensing;
-- activation;
-- update services;
-- other Internet-backed features.
-
-The Topaz Offline Download Server is not intended to bypass those services.
-
----
-
-# 15. If the Application Requests an Unknown Asset
-
-A major feature of the project is its ability to discover resources that were not part of the original known inventory.
-
-If the Server Repeater receives an approved but unresolved resource request, it can record the problem in:
+The project distinguishes:
 
 ```text
-Topaz_Offline_Download_Creator_Error.txt
+Found
 ```
 
-This does not mean that the unknown asset should immediately be trusted.
-
-The normal recovery workflow is:
+from:
 
 ```text
-Unknown approved request
-        ↓
-Error.txt entry
-        ↓
-Stop / review as needed
-        ↓
-Restore Internet access
-        ↓
-Rerun the Creator
-        ↓
-Recovery attempt
-        ↓
-Validate recovered asset
-        ↓
-Update discovered/server state
-        ↓
-Rerun Downloader if needed
-        ↓
-Rerun SHA-256 Verifier
-        ↓
-Restart Repeater
-        ↓
-Retest application
+Fixed
 ```
 
-When a reported resource is successfully recovered and reconciled, the error-report state can be updated to indicate that the previously reported item has been fixed.
+A source or file being found does not prove that:
 
-Do not manually mark unresolved entries as fixed.
+- the file is valid;
+- required manifests were updated;
+- route ownership is correct;
+- recovery was fully committed.
 
-For the full process, see **[Dynamic Recovery & Error Discovery](Dynamic-Recovery-and-Error-Discovery)**.
+A recovery is complete only after the required state reconciles successfully.
 
 ---
 
-# 16. Recovery Is More Than Downloading a File
+# 36. Changing the Installed Application Profile
 
-The recovery system is deliberately stricter than:
+If you later add or change application/version groups:
 
 ```text
-URL found
-+
-file downloaded
-=
-success
+rerun Creator
+        ↓
+update selection
+        ↓
+regenerate/reconcile
+        ↓
+run Downloader
+        ↓
+run Verifier
+        ↓
+restart/retest Repeater
 ```
 
-A proper recovery may need to establish:
-
-- which URL was actually trusted;
-- whether HTTPS was available;
-- whether an original HTTP route is only an alias;
-- the recovered file's SHA-256;
-- the recovered file's size;
-- its source/provenance;
-- the appropriate discovered-asset record;
-- the corresponding server inventory state;
-- consistency between manifests.
-
-This is why the recommended sequence after recovery includes running the Verifier again.
+Do not assume files excluded by the old selection are already available.
 
 ---
 
-# 17. First-Run Success Checklist
+# 37. Removing an Application from the Selection
 
-Before considering the installation complete, verify all of the following:
+Excluding an optional application group changes the active required inventory.
 
-- [ ] The Creator completed successfully.
-- [ ] The generated Downloader exists.
-- [ ] The generated SHA-256 Verifier exists.
-- [ ] The generated Server Repeater exists.
-- [ ] The Downloader completed the repository build.
-- [ ] Required files are not reported as unresolved or corrupt.
-- [ ] The SHA-256 Verifier completed without unresolved integrity conflicts.
-- [ ] The local HTTPS certificate is current and trusted.
-- [ ] Hostname routing points supported Topaz model hosts to the intended local/LAN server.
-- [ ] The Server Repeater starts successfully.
-- [ ] A supported Topaz application can request and receive an existing model locally.
-- [ ] Any newly discovered resources have been processed through the recovery workflow.
-- [ ] The repository was verified again after any recovery or repair.
+It does not mean you must immediately delete physical files that already exist.
 
-If every applicable item is complete, the local model-serving environment is ready for normal use.
+Preserved repository files can remain useful for:
+
+- later re-enabling the application;
+- archival preservation;
+- comparisons;
+- recovery history.
+
+Selection primarily controls current Downloader/Verifier requirements.
 
 ---
 
-# 18. Recommended Backup Point
+# 38. Backup After Setup
 
-The best time to create a repository backup is after:
+Do not create the primary trusted backup merely because the download finished.
+
+A stronger backup point is:
 
 ```text
-Downloader completed
-        +
-Verifier passed
-        +
-Server test passed
-        +
-No unresolved recovery work
+Downloader complete
+        ↓
+Verifier PASS
+        ↓
+server test PASS
+        ↓
+no unresolved recovery state
+        ↓
+backup
 ```
 
-A backup taken at that point preserves a known-good repository state.
+Back up the repository together with its generated metadata and tools.
 
-Back up the entire project structure rather than only the model files.
+---
 
-Important metadata may include:
+# 39. What to Preserve
 
+A complete preservation copy should include:
+
+- the Creator;
+- generated Downloader;
+- generated Verifier;
+- generated Repeater;
+- platform launchers;
 - manifests;
-- inventory information;
-- discovered asset records;
-- configuration;
-- certificates;
-- generated tools;
-- reports;
-- recovery state.
+- Manifest Index;
+- install-selection state;
+- Server Assets;
+- Discovered Assets;
+- repository files;
+- relevant reports/recovery state;
+- certificate support state as appropriate.
 
-A pile of model files without the associated integrity metadata is less useful than a complete verified repository.
-
----
-
-# 19. Updating the Project Later
-
-When a new Creator release is available:
-
-1. back up the current known-good repository;
-2. place the new Creator in the server directory;
-3. run the new Creator normally;
-4. review its generated output and migration results;
-5. run the Downloader;
-6. allow any required new assets or repairs to complete;
-7. run the SHA-256 Verifier;
-8. start the current Server Repeater;
-9. retest the supported Topaz applications.
-
-Do not assume that a Creator update automatically means every model file must be downloaded again.
-
-The current tools can distinguish existing valid repository content from content that is missing, changed, or requires repair.
+The physical assets alone do not describe the complete repository relationship.
 
 ---
 
-# 20. Common First-Run Mistakes
+# 40. Repeated Use
 
-## Running the Creator Filename Directly in PowerShell
+After the initial setup, normal operation is much shorter:
 
-Problem:
-
-```powershell
-.\Topaz_Offline_Download_Creator-7.x.x(262).py
+```text
+verify repository when appropriate
+        ↓
+start generated Repeater launcher
+        ↓
+confirm certificate/routing state
+        ↓
+run supported application
 ```
 
-A filename containing parentheses can be parsed incorrectly.
+If an unknown request or integrity problem appears, return to the Creator/Downloader/Verifier workflow.
+
+---
+
+# 41. Common First-Setup Problems
+
+## Python command not found
+
+Verify Python is installed and use the platform-appropriate command:
+
+```text
+py
+python
+python3
+```
+
+## PowerShell splits the Creator filename
 
 Use:
 
 ```powershell
-py ".\Topaz_Offline_Download_Creator-7.x.x(262).py"
+py ".\Topaz_Offline_Download_Creator-7.0.3(262).py"
 ```
+
+because the filename contains parentheses.
+
+## Downloader reports missing or failed resources
+
+Keep Internet access available and review the reported asset. Rerun as appropriate.
+
+## Verifier reports SHA-256 mismatch
+
+Run the Downloader repair path, then rerun the Verifier.
+
+Do not change the expected digest just to match the current file.
+
+## HTTPS fails
+
+Check:
+
+- current Root CA trust;
+- current server certificate;
+- system time;
+- SNI/hostname;
+- hostname routing;
+- whether the Repeater actually started.
+
+## Application reaches the Internet instead of the local server
+
+Check local hostname/hosts setup and restart the generated launcher if required.
 
 ---
 
-## Running a Windows BAT File Through Python
+# 42. Installation Success Checklist
 
-Incorrect:
+A first-time setup is in a strong state when:
 
-```powershell
-py launcher.bat
-```
-
-Correct:
-
-```powershell
-.\launcher.bat
-```
-
-or run it through Windows Command Prompt.
+- [ ] Creator completed successfully.
+- [ ] Intended application/version profile was selected.
+- [ ] Generated package belongs to the same release.
+- [ ] Downloader completed required selected assets.
+- [ ] No required download remains unresolved.
+- [ ] Verifier reports a clean final repository.
+- [ ] Local Root CA trust is current.
+- [ ] Server certificate is current.
+- [ ] Hostname routing points supported requests to the Repeater.
+- [ ] Repeater starts successfully.
+- [ ] Representative application resource requests are served locally.
+- [ ] Any approved unknown requests have been processed.
+- [ ] Verifier was rerun after any recovery.
+- [ ] Server test passes.
+- [ ] No unresolved recovery state remains.
 
 ---
 
-## Skipping the Verifier
+# 43. Do Not Mix Release Components
 
-The Downloader completing does not replace the independent verification step.
-
-Run:
+Avoid combinations such as:
 
 ```text
-Topaz_Offline_Download_Creator_SHA256_Verifier.py
+current Creator
++
+older Downloader
++
+different Verifier
++
+stale manifests
 ```
 
-before treating the repository as known-good.
+If there is uncertainty, rerun the current Creator and regenerate the matched package.
 
 ---
 
-## Treating an Unknown Download as Automatically Trusted
+# 44. Security Cleanup
 
-A successfully downloaded unknown file still needs to pass the project's recovery and trust process.
+The generated server displays guidance regarding removal of the Topaz Offline Root CA when the trusted local-server setup is no longer needed.
 
-Do not manually place arbitrary files into the repository and assume the Repeater should accept them.
+If Client-CA trust was installed on additional computers, use the matching generated removal helper on those systems as appropriate.
 
----
-
-## Running the Entire Linux Server as Root
-
-Normal Repeater operation should not require running the whole server with `sudo`.
-
-Administrative privilege should be requested only for operations that actually require it, such as system certificate installation.
+Do not leave unnecessary trust anchors installed indefinitely after the environment is retired.
 
 ---
 
-## Editing Generated Manifests by Hand
+# 45. Next Steps
 
-Manual manifest edits can create inconsistencies between:
+For a deeper explanation of how requests, manifests, downloads, recovery, and serving fit together, continue to:
 
-- physical files;
-- authoritative inventory;
-- discovered inventory;
-- server assets;
-- integrity metadata.
+**[3. Architecture / How It Works](Architecture-and-How-It-Works)**
 
-Use the Creator and recovery workflow unless you are intentionally performing developer-level maintenance.
+For exact application/version compatibility:
 
----
+**[4. Supported Applications & Versions](Supported-Applications-and-Versions)**
 
-# 21. Normal Day-to-Day Startup
+For setup problems:
 
-After the initial setup is complete, daily use is much simpler.
-
-A normal startup is approximately:
-
-```text
-Start platform launcher
-        ↓
-Certificate status checked
-        ↓
-Network / hosts setup confirmed
-        ↓
-Server Repeater starts
-        ↓
-Launch Topaz application
-```
-
-You do **not** need to rebuild the entire repository every time you start the server.
-
-Run the Downloader or Creator again when:
-
-- files are missing;
-- integrity failures are found;
-- new resources are discovered;
-- a new release updates the inventory;
-- recovery is required.
-
----
-
-# 22. When to Run Each Tool
-
-| Tool | When to Run It |
-| --- | --- |
-| **Creator** | Initial setup, project updates, recovery/discovery processing, regeneration of project tools/manifests. |
-| **Downloader** | Initial repository build, missing files, repair work, new inventory, recovered assets requiring download. |
-| **SHA-256 Verifier** | After initial download, repairs, recovery, restores, major repository changes, or before a trusted backup. |
-| **Server Repeater** | Whenever supported Topaz applications need to use the local offline repository. |
-| **Certificate Removal Helper** | Only when intentionally removing the locally installed project certificate. |
-
----
-
-# 23. Where to Go Next
-
-After completing the first installation, the next recommended pages are:
-
-**[3. Architecture / How It Works](Architecture-and-How-It-Works)**  
-Explains how requests, manifests, downloads, verification, serving, and recovery fit together.
-
-**[4. Supported Applications & Versions](Supported-Applications-and-Versions)**  
-Shows which Topaz products, versions, model generations, and request patterns have been tested.
-
-For individual components:
-
-- **[Offline Download Creator](Offline-Download-Creator)**
-- **[Downloader](Downloader)**
-- **[SHA-256 Verifier](SHA-256-Verifier)**
-- **[HTTPS Server / Repeater](HTTPS-Server-and-Repeater)**
-- **[Certificates & Local HTTPS](Certificates-and-Local-HTTPS)**
-
-For repository integrity and recovery:
-
-- **[Manifests & Asset Inventory](Manifests-and-Asset-Inventory)**
-- **[Dynamic Recovery & Error Discovery](Dynamic-Recovery-and-Error-Discovery)**
-- **[Integrity & Trust Model](Integrity-and-Trust-Model)**
+**[15. Troubleshooting](Troubleshooting)**
 
 ---
 
