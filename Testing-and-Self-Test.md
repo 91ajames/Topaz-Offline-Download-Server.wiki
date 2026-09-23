@@ -1,8 +1,10 @@
 # Testing & Self-Test
 
-> Testing verifies that the **Topaz Offline Download Server** does more than compile: generated programs, manifests, downloads, recovery state, routes, certificates, and failure handling must behave correctly together.
+> The **Testing & Self-Test** system validates the **Topaz Offline Download Server** at multiple layers: Creator generation, generated artifacts, frozen/dynamic manifests, Downloader behavior, Verifier behavior, route ownership, recovery, local HTTPS code, platform launchers, and deterministic regeneration.
 
-The project uses both built-in self-tests and targeted regression testing because no single test can cover every trust boundary.
+The goal is not merely to prove that valid input succeeds.
+
+The project must also prove that invalid, inconsistent, substituted, unsafe, or incomplete state is **rejected correctly**.
 
 ---
 
@@ -13,51 +15,29 @@ Topaz Offline Download Creator 7.0.3
 Build 262
 ```
 
-Testing covers both the Creator itself and the files it generates.
+This page documents the public testing model for the current implementation.
+
+Internal development checkpoint names are intentionally omitted.
 
 ---
 
-# 2. Why Testing Is Important
+# 2. Testing Philosophy
 
-The project manages several interacting forms of state:
-
-```text
-Creator source
-+
-generated programs
-+
-manifests
-+
-physical files
-+
-recovery state
-+
-route ownership
-+
-certificates
-+
-platform launchers
-```
-
-A change can appear correct in one component while breaking another.
+A trustworthy release is not established by one successful command.
 
 For example:
 
 ```text
 Creator compiles
       ≠
-generated Downloader works
+generated package is correct
 ```
-
-and:
 
 ```text
-Downloader succeeds
+Downloader completes
       ≠
-Verifier passes
+repository is verified
 ```
-
-and:
 
 ```text
 Repeater starts
@@ -65,62 +45,144 @@ Repeater starts
 route ownership is correct
 ```
 
-Testing therefore examines the system at multiple levels.
-
----
-
-# 3. Testing Layers
-
-A useful testing model is:
+A stronger model is:
 
 ```text
 source validation
-       ↓
+      ↓
 generated artifact validation
-       ↓
-targeted regression tests
-       ↓
-consolidated self-test
-       ↓
-Downloader / Verifier validation
-       ↓
-Repeater / TLS validation
-       ↓
+      ↓
+Creator self-test
+      ↓
+Downloader validation
+      ↓
+Verifier validation
+      ↓
+Repeater / route / TLS validation
+      ↓
 platform validation
-       ↓
-application testing
+      ↓
+representative application test
 ```
-
-Each layer catches a different class of defect.
 
 ---
 
-# 4. Creator Self-Test
+# 3. Positive and Negative Testing
 
-The Creator provides a consolidated developer self-test:
+The test strategy includes both:
 
 ```text
---self-test
+positive tests
 ```
 
-The self-test exercises generated behavior rather than only inspecting Creator source.
+and:
 
-It is intended primarily for release and engineering validation.
+```text
+negative tests
+```
+
+A positive test proves valid state is accepted.
+
+A negative test proves invalid state is rejected.
+
+Both are required.
 
 ---
 
-# 5. Running the Self-Test
+# 4. Expected REJECTED Behavior
+
+An expected rejection is a successful test result.
+
+Example:
+
+```text
+known-invalid file
+      ↓
+integrity check
+      ↓
+REJECTED
+      ↓
+test PASS
+```
+
+`REJECTED` does not automatically mean the project test failed.
+
+The expected outcome determines whether the test passed.
+
+---
+
+# 5. REJECTED vs. FAILED
+
+These terms describe different layers.
+
+```text
+REJECTED
+=
+invalid test state was correctly refused
+```
+
+```text
+FAILED
+=
+the test did not produce the expected behavior
+```
+
+Example:
+
+```text
+Expected: REJECTED
+Actual:   REJECTED
+Result:   PASS
+```
+
+versus:
+
+```text
+Expected: REJECTED
+Actual:   ACCEPTED
+Result:   FAIL
+```
+
+---
+
+# 6. Why Negative Tests Matter
+
+A system that only proves:
+
+```text
+good data works
+```
+
+can still contain a defect where:
+
+```text
+bad data also works
+```
+
+Negative testing exercises the actual trust boundaries.
+
+Examples include:
+
+- wrong SHA-256;
+- same-size wrong bytes;
+- stale or replaced manifest;
+- invalid route owner;
+- unsafe filesystem substitution;
+- malformed dynamic state;
+- incorrect recovery closure;
+- untrusted partial reuse;
+- invalid certificate state.
+
+---
+
+# 7. Running the Creator Self-Test
+
+From the parent project directory:
 
 ## Windows
 
 ```powershell
-py ".\Topaz_Offline_Download_Creator-7.0.3(262).py" --self-test
-```
-
-If the Python launcher is unavailable:
-
-```powershell
-python ".\Topaz_Offline_Download_Creator-7.0.3(262).py" --self-test
+py -3 ".\Topaz_Offline_Download_Creator-7.0.3(262).py" --self-test
 ```
 
 ## Linux / macOS
@@ -129,35 +191,13 @@ python ".\Topaz_Offline_Download_Creator-7.0.3(262).py" --self-test
 python3 "Topaz_Offline_Download_Creator-7.0.3(262).py" --self-test
 ```
 
-The self-test should be run from a controlled development or release-validation environment.
+The self-test is intended for development/release validation rather than ordinary installation.
 
 ---
 
-# 6. Normal Creator Validation vs. Full Self-Test
+# 8. Consolidated Self-Test Categories
 
-Not every Creator run performs the entire developer regression suite.
-
-Essential validation remains part of normal generation, including checks around:
-
-* source/generated syntax;
-* inventory structure;
-* manifest structure;
-* generated launcher structure;
-* required generated artifacts.
-
-The detailed runtime regression suite is explicitly requested with:
-
-```text
---self-test
-```
-
-This keeps normal generation practical while retaining a deeper release-validation path.
-
----
-
-# 7. Consolidated Self-Test Categories
-
-The consolidated self-test is organized into nine major categories:
+The current Creator reports nine top-level regression categories:
 
 ```text
 Manifest / Database
@@ -171,207 +211,319 @@ Certificate Code
 Determinism
 ```
 
-A successful overall result requires the required checks in those categories to pass.
+Each category contains multiple targeted checks.
 
 ---
 
-# 8. Manifest / Database Tests
+# 9. Self-Test Does Not Modify the Trust Store
 
-Manifest testing verifies that the project's structured state is internally valid.
+The consolidated self-test validates certificate-generation and helper logic without performing live certificate trust-store installation/removal.
 
-Coverage includes areas such as:
+That is important because a release regression test should not silently mutate system trust merely to test certificate code.
 
-* manifest schemas;
-* inventory relationships;
-* Manifest Index integrity;
-* expected records;
-* duplicate/conflicting records;
-* logical/physical relationships;
-* migration behavior;
-* cross-manifest consistency.
-
-The basic rule being tested is:
-
-```text
-parseable JSON
-      ≠
-trusted manifest
-```
+Live trust-store behavior remains a separate platform integration test.
 
 ---
 
-# 9. Manifest Byte-Identity Testing
+# 10. Manifest / Database Category
 
-One important regression class verifies that the manifest bytes checked for integrity are the same bytes later parsed.
+This category validates the frozen and generated inventory relationships.
 
-Unsafe behavior:
+It covers behavior such as:
 
-```text
-validate manifest A
-        ↓
-replace path with manifest B
-        ↓
-parse B
-        ↓
-trust B using A's result
-```
+- embedded manifest parsing;
+- expected schemas;
+- manifest/index relationships;
+- aggregate counts;
+- logical/physical relationships;
+- payload checksums;
+- deterministic inventory generation;
+- invalid manifest rejection.
 
-Correct behavior preserves:
-
-```text
-bytes validated
-      =
-bytes consumed
-```
-
-This protects against both deliberate replacement and ordinary concurrent state changes.
+The exact tests can evolve while the category remains the same.
 
 ---
 
-# 10. Cross-Manifest Testing
+# 11. Frozen Manifest Authentication
 
-Recovery can involve several related state files.
-
-Tests verify that relationships such as:
+The release tests should establish that:
 
 ```text
-physical file
-+
-Discovered Assets
-+
-Server Assets
-+
 Manifest Index
+      ↓
+expected frozen snapshots
+      ↓
+expected snapshot bytes
+      ↓
+valid records
 ```
 
-remain compatible.
+remain consistent.
 
-A one-sided update must not be interpreted as fully completed recovery.
+A parseable JSON file is not sufficient.
 
 ---
 
-# 11. Route Ownership Tests
+# 12. Check/Use Manifest Replacement
 
-The Repeater is tested using explicit route identity:
+A critical negative control is the manifest replacement boundary.
+
+Unsafe behavior would be:
 
 ```text
-protocol
-+
-hostname
-+
-path
+authenticate manifest A
+      ↓
+replace pathname with manifest B
+      ↓
+parse B
+      ↓
+accept B under A's validation
 ```
 
-Testing verifies that a physical file is not automatically exposed under unrelated hosts or routes.
-
-This includes positive tests for authorized routes and negative tests for routes that must remain unavailable.
+Testing must confirm that the bytes authenticated are the bytes actually parsed/used.
 
 ---
 
-# 12. Deny-by-Default Testing
+# 13. Install-Selection Testing
 
-An important route test creates files that physically exist in the repository but have no authorized serving relationship.
+Current selection testing should confirm:
 
-Expected behavior:
+- complete frozen inventory remains authenticated;
+- Raw Models stays mandatory;
+- mandatory dynamic state cannot be disabled;
+- selected optional frozen groups resolve correctly;
+- the current Video selection does not choose both 1.6.1 and 1.7.0 simultaneously;
+- missing selection state falls back safely for backward compatibility;
+- unsafe selection-file paths are rejected.
+
+---
+
+# 14. Selection Is Not a Trust Bypass
+
+A useful regression invariant is:
 
 ```text
-file exists
-      ↓
-no owned route
-      ↓
-request denied
-```
-
-This verifies:
-
-```text
-physical presence
+unselected
       ≠
-serving permission
+unvalidated frozen metadata
 ```
 
----
-
-# 13. HTTP / HTTPS Route Separation
-
-HTTP and HTTPS behavior is tested separately where route policy distinguishes them.
-
-The test system checks that:
-
-* authorized local routes resolve correctly;
-* HTTPS-only probe/support routes remain HTTPS-only;
-* wrong-host access is denied;
-* case changes do not bypass route ownership;
-* application-facing route behavior remains separate from upstream acquisition policy.
+The test suite should continue to prove that installation selection changes active physical requirements without weakening frozen manifest trust.
 
 ---
 
-# 14. HTTP / Range Behavior
+# 15. Route Ownership Category
 
-The self-test also checks HTTP serving behavior such as:
+Route tests verify that the Repeater serves only explicit owners.
 
-* ordinary GET handling;
-* expected status codes;
-* byte-range requests;
-* invalid ranges;
-* route-specific behavior.
-
-Range handling is important for large files because applications may request only part of an asset.
-
----
-
-# 15. Recovery Tests
-
-Recovery testing exercises the transition from:
+Important dimensions include:
 
 ```text
-unknown approved runtime request
+scheme
+hostname
+path
+canonical case
+asset mapping
 ```
 
-to:
-
-```text
-reconciled repository state
-```
-
-Coverage includes:
-
-* source selection;
-* recovered files;
-* discovered inventory;
-* Server Assets;
-* Error.txt handling;
-* rerun behavior;
-* provenance;
-* final verification relationships.
+A physical file under `Mirror/` does not automatically create route ownership.
 
 ---
 
-# 16. Recovery Must Be Rerunnable
+# 16. Ordinary Model Route Protocol Tests
 
-Recovery is intentionally tested after partially completed state.
+Current ordinary exact known model routes are locally dual-protocol.
 
-Example:
+Testing should confirm:
 
 ```text
-one state write succeeds
-        ↓
-later write fails
-        ↓
-rerun
-        ↓
-surviving state inspected
-        ↓
-missing state repaired
+same known host/path
+      ↓
+HTTP owner
++
+HTTPS owner
 ```
 
-A rerun must not create duplicate or contradictory records.
+for the generated ordinary model-route set.
+
+This local behavior must not alter upstream acquisition policy.
 
 ---
 
-# 17. Found / Fixed Testing
+# 17. Special HTTPS-Only Route Tests
 
-The project explicitly tests the distinction:
+The deterministic probe/support routes remain exact HTTPS-only routes.
+
+Negative controls should confirm rejection for:
+
+- HTTP downgrade;
+- wrong hostname;
+- alternate-case path;
+- non-owner authority.
+
+These are expected rejections.
+
+---
+
+# 18. Case-Sensitivity Route Tests
+
+Even on filesystems that are normally case-insensitive, route ownership must remain canonical.
+
+A route test should confirm that changing path case does not create an unintended alias.
+
+---
+
+# 19. Non-Owner Host Tests
+
+Known physical paths must not become available from every known host.
+
+A route-owner test should verify:
+
+```text
+known path
++
+wrong host
+=
+404 / denied ownership
+```
+
+unless an explicit alias relationship exists.
+
+---
+
+# 20. Unlisted Mirror File Tests
+
+An important server invariant is:
+
+```text
+file physically exists under Mirror
+      ≠
+file automatically served
+```
+
+Testing should include an unlisted physical file and confirm that it remains inaccessible through ordinary server routes.
+
+---
+
+# 21. SNI Isolation Tests
+
+HTTPS route authority depends on connection-local SNI state.
+
+Regression testing should confirm that:
+
+```text
+TLS socket A / host A
+```
+
+cannot cause:
+
+```text
+socket B
+```
+
+to inherit host A's authority.
+
+A concurrent HTTP connection must not inherit TLS/SNI state merely because network tuple details happen to overlap.
+
+---
+
+# 22. HTTP / Range Behavior Category
+
+This category validates application-facing HTTP semantics.
+
+Current owned-file behavior includes:
+
+```text
+GET
+HEAD
+single byte ranges
+```
+
+with the correct status/headers for valid and invalid requests.
+
+---
+
+# 23. Full GET Test
+
+For a normal owned file:
+
+```text
+GET
+      ↓
+200
+      ↓
+full body
+```
+
+The returned byte count must correspond to the current physical file.
+
+---
+
+# 24. HEAD Test
+
+For a normal owned file:
+
+```text
+HEAD
+      ↓
+same applicable response headers
+      ↓
+no body
+```
+
+This ensures applications can inspect metadata without forcing content transfer.
+
+---
+
+# 25. Satisfiable Range Test
+
+A valid single range should produce:
+
+```text
+206 Partial Content
+```
+
+with a correct:
+
+```text
+Content-Range
+```
+
+and the requested byte sequence.
+
+---
+
+# 26. HEAD Range Test
+
+A ranged HEAD request should return the appropriate `206` range headers without transmitting the body.
+
+This keeps GET and HEAD semantics consistent.
+
+---
+
+# 27. Unsatisfiable Range Test
+
+An invalid/unsatisfiable byte range should produce:
+
+```text
+416 Requested Range Not Satisfiable
+```
+
+with:
+
+```text
+Content-Range: bytes */<size>
+```
+
+rather than silently returning unrelated/full content.
+
+---
+
+# 28. Recovery Category
+
+Recovery tests validate the complete transition from unresolved observation to durable trusted state.
+
+The important rule is:
 
 ```text
 Found
@@ -379,922 +531,1031 @@ Found
 Fixed
 ```
 
-A file being located or downloaded must not automatically mark an unresolved report as fixed.
+---
 
-Required related state must first be established successfully.
+# 29. Error.txt Parsing Tests
+
+Recovery tests should confirm that Error.txt processing:
+
+- reads only eligible unresolved URL entries;
+- deduplicates exact requests;
+- preserves unrelated diagnostics;
+- rejects malformed or oversized input;
+- does not promote arbitrary text into recovery authority.
 
 ---
 
-# 18. Expected Rejection Tests
+# 30. Recovery Authorization Tests
 
-Some self-test output intentionally contains:
+A recognized Topaz hostname does not automatically mean every unknown request is recoverable.
 
-```text
-FAILED
-```
+Tests should exercise:
 
-or:
-
-```text
-REJECTED
-```
-
-because the supplied test input is intentionally invalid.
-
-For example:
-
-```text
-known-invalid candidate
-        ↓
-integrity check
-        ↓
-REJECTED
-        ↓
-self-test PASS
-```
-
-A correct rejection demonstrates that the trust boundary works.
+- approved static/model paths;
+- blocked API/telemetry paths;
+- unsafe URL forms;
+- wrong-owner known routes;
+- unsupported resource classes.
 
 ---
 
-# 19. Negative Testing
+# 31. Wrong-Owner Route Recovery Test
 
-Positive tests answer:
-
-```text
-Does valid state work?
-```
-
-Negative tests answer:
+For a known frozen path requested through an invalid owner:
 
 ```text
-Does invalid state fail correctly?
-```
-
-Both are required.
-
-Negative cases can include:
-
-* wrong SHA-256;
-* wrong size;
-* malformed manifest;
-* stale manifest state;
-* invalid route ownership;
-* invalid recovery state;
-* unsafe partial reuse;
-* conflicting manifest relationships;
-* altered generated programs;
-* invalid command-line input.
-
-A system that only tests valid inputs can accidentally accept invalid state without detection.
-
----
-
-# 20. Downloader Tests
-
-Downloader regression testing covers important acquisition states such as:
-
-```text
-missing file
-valid existing file
-invalid existing file
-wrong size
-wrong SHA-256
-retry
-partial transfer
-resume
-repair
-promotion
-reporting
-```
-
-The objective is not simply to prove that a file can be downloaded.
-
-It is to prove that only acceptable resulting state is installed.
-
----
-
-# 21. Existing File Preservation
-
-Repair testing verifies that an existing destination is not unnecessarily destroyed before a replacement candidate is ready.
-
-Conceptually:
-
-```text
-existing file
+request
       ↓
-replacement acquisition
+route relationship rejected
       ↓
-replacement validation
+REPORTED-REJECTED
+```
+
+The test passes only if no discovered alias is created to legitimize the wrong owner.
+
+---
+
+# 32. Hosts-File Feedback Test
+
+Upstream acquisition must not loop back into the local Repeater.
+
+Regression testing should verify that an active hosts-file override causes download/recovery to block visibly rather than accepting local replay bytes as upstream recovery.
+
+---
+
+# 33. HTTP Observation / HTTPS Recovery Test
+
+A first-time HTTP-facing runtime observation can be preserved as application identity while the actual acquisition is performed using the approved HTTPS twin.
+
+Testing should confirm:
+
+```text
+observed HTTP
       ↓
-controlled promotion
-```
-
-If the candidate fails validation, the system must not pretend that repair succeeded.
-
----
-
-# 22. Partial-File Testing
-
-Partial handling is tested because large assets can survive interrupted transfers.
-
-Important cases include:
-
-* valid resumable partial;
-* hashless retained partial;
-* full-size partial;
-* partial larger than expected;
-* stalled resume;
-* resume rejection;
-* interrupted transfer;
-* final promotion.
-
-The central invariant is:
-
-```text
-partial exists
-      ≠
-partial is safe to reuse
+HTTPS acquisition
+      ↓
+no plaintext trust bootstrap
 ```
 
 ---
 
-# 23. Descriptor-Bound Transfer Testing
+# 34. HTTPS Twin Failure Test
 
-The Downloader now writes transfer data through an already-open file object rather than simply handing unrestricted pathname ownership to the transfer backend.
-
-Tests verify that:
+If a first-time HTTP discovery cannot establish the approved HTTPS twin:
 
 ```text
-opened partial object
-       ↓
-backend writes bytes
-       ↓
-named path still identifies same object
+request remains unresolved
 ```
 
-If the pathname changes during the operation, the result must not be promoted as though nothing happened.
+The correct test result is not to fall back to arbitrary plaintext bytes.
 
 ---
 
-# 24. Hard-Link Testing
+# 35. Redirect Policy Test
 
-Managed partial and staging behavior includes tests for hard-link conditions.
+Downloader/recovery redirects should remain within the allowed protocol/source policy.
 
-A test can create:
+A redirect that violates the current trust relationship must be rejected rather than followed simply because the transfer tool supports it.
+
+---
+
+# 36. Existing-File Alias Verification Test
+
+When a new URL is proposed for an existing trusted recovered destination:
 
 ```text
-managed filename
-      ↔
-same underlying object
-      ↔
-unrelated second filename
+download isolated candidate
+      ↓
+compare candidate with existing destination
 ```
 
-and verify that Downloader behavior does not modify an unintended peer through a managed partial or staging operation.
+Testing should confirm:
 
-Where exclusive ownership is required, unsafe linked state is rejected.
+- matching bytes permit provenance expansion;
+- differing bytes preserve the existing trusted destination;
+- differing bytes do not become an alias.
 
 ---
 
-# 25. Link / Junction / Reparse Testing
+# 37. Partial Recovery Commit Test
 
-Filesystem safety testing also considers path redirection through objects such as:
+Recovery persistence spans multiple files.
 
-* symbolic links;
-* Windows junctions;
-* reparse points.
-
-The intended invariant is:
+A regression test should simulate cases such as:
 
 ```text
-managed repository path
-        ↓
-must remain inside managed repository
+Discovered Assets commit succeeds
+Server Assets commit fails
 ```
 
-A link-like component must not silently redirect acquisition, promotion, or cleanup outside that boundary.
-
-Platform-specific filesystem tests should be executed on the operating system that implements the relevant filesystem behavior.
+The next Creator run must reconcile the missing side rather than falsely marking Error.txt fixed.
 
 ---
 
-# 26. Cleanup-Race Testing
+# 38. Report-Closure Ordering Test
 
-Cleanup itself is tested as a state-changing operation.
-
-Unsafe sequence:
+A recovery should not become:
 
 ```text
-program decides to delete A
-        ↓
-pathname replaced with B
-        ↓
-program blindly deletes B
+REPORTED-FIXED
 ```
 
-Correct behavior ties cleanup to the expected managed object where identity is available.
+until required persistent state is durable.
 
-This prevents a stale pathname decision from becoming deletion of an unrelated replacement.
-
----
-
-# 27. Transfer-Budget Testing
-
-The Downloader limits how many bytes a transfer can write.
-
-Tests verify:
+Testing should verify ordering such as:
 
 ```text
-expected remaining bytes
-       ↓
-transfer write budget
-       ↓
-endpoint exceeds budget
-       ↓
-transfer stopped / rejected
+physical recovery
+      ↓
+provenance/discovered state
+      ↓
+Server Assets where required
+      ↓
+Error.txt closure
 ```
 
-This helps prevent oversized or unexpected responses from continuing indefinitely into managed storage.
-
 ---
 
-# 28. Install-Selection Testing
+# 39. Report-Update Failure Test
 
-The current project can persist a selected application/version profile rather than requiring every optional application generation to be downloaded.
-
-Testing verifies that the selection data:
-
-* uses the expected schema;
-* contains valid Boolean selections;
-* cannot disable mandatory dynamic recovery state;
-* references valid inventory groups;
-* cannot select incompatible mutually exclusive choices;
-* produces the intended selected Downloader/Verifier inventory.
-
-The complete underlying frozen inventory remains validated even when only a selected subset is active.
-
----
-
-# 29. Selection Does Not Weaken Integrity
-
-Selecting fewer optional application groups changes:
+If durable recovery state succeeds but the Error.txt update fails:
 
 ```text
-which optional physical assets are required
-```
-
-It does not change:
-
-```text
-how selected assets are validated
-```
-
-A selected file must still satisfy the same integrity rules as it would under the full installation profile.
-
----
-
-# 30. Embedded Asset Tests
-
-Project-owned embedded support resources are tested separately.
-
-The checks verify that generated embedded assets:
-
-* contain the expected bytes;
-* are created in the expected locations;
-* map to the intended local routes;
-* survive regeneration correctly.
-
-These tests distinguish project-owned support data from externally mirrored model assets.
-
----
-
-# 31. Server Assets Tests
-
-Server Assets testing validates the state used to construct the Repeater's serving relationships.
-
-It checks that:
-
-* expected records exist;
-* paths are valid;
-* integrity metadata is coherent;
-* route ownership is consistent;
-* discovered/recovered relationships remain compatible.
-
-This helps prevent:
-
-```text
-valid file
+keep durable state
 +
-invalid serving metadata
+leave report unresolved
 ```
 
-from appearing as a healthy server state.
+The next run should reconcile/close the report without requiring needless redownload.
 
 ---
 
-# 32. Generated Program Tests
+# 40. Cancellation During Final Commit
 
-The project tests the generated:
+A targeted test should confirm that Ctrl+C during the narrow final recovery commit does not leave avoidable half-committed persistent state.
+
+The completed durable commit can finish before the pending cancellation is re-raised.
+
+---
+
+# 41. Partial-Download Tests
+
+Partials are a major integrity boundary.
+
+Tests should cover:
+
+- fresh exclusive creation;
+- regular-file requirement;
+- link-like path rejection;
+- hard-link rejection where exclusive ownership is required;
+- safe resume;
+- oversized partial cleanup;
+- stalled resume restart;
+- full-size partial validation;
+- final promotion.
+
+---
+
+# 42. Authenticated Hashless Resume Tests
+
+Current recovery supports cross-run hashless resume only when retained bytes are bound to authenticated recovery checkpoint state.
+
+Tests should confirm:
+
+- valid checkpoint can resume;
+- source mismatch invalidates checkpoint;
+- range/remote-object mismatch restarts from zero;
+- legacy/unbound partial is not trusted.
+
+---
+
+# 43. Write-Time Transfer Budget Tests
+
+Both generated Downloader acquisition and Creator recovery enforce write-time byte limits.
+
+A regression test intentionally produces more data than the allowed budget and confirms the child transfer is stopped at the boundary rather than being allowed to grow indefinitely.
+
+---
+
+# 44. Filesystem Substitution Tests
+
+The current suite should continue testing object-identity races around:
+
+- partial creation;
+- transfer;
+- validation;
+- promotion;
+- cleanup;
+- report mutation.
+
+The invariant is:
 
 ```text
-Downloader
-SHA-256 Verifier
-Server Repeater
-platform launchers
-```
-
-rather than assuming that valid Creator source guarantees valid generated output.
-
-Generated checks can include:
-
-* Python compilation;
-* indentation validation;
-* startup/help behavior;
-* invalid-argument behavior;
-* integrity bindings;
-* generated file identity;
-* runtime validation.
-
----
-
-# 33. Generated Program Integrity
-
-The launchers and Creator-managed runtime state can verify expected generated-program bytes.
-
-Release testing intentionally alters a copied generated artifact and verifies that the integrity check detects the change.
-
-Conceptually:
-
-```text
-expected generated program
-        ↓
-bytes modified
-        ↓
-integrity check
-        ↓
-REJECT
-```
-
-This detects accidental or unintended mixing of generated tools.
-
----
-
-# 34. Compile Validation
-
-Python compilation remains an early release gate.
-
-Example:
-
-```powershell
-py -m py_compile ".\Topaz_Offline_Download_Creator-7.0.3(262).py"
-```
-
-and for generated Python programs:
-
-```powershell
-py -m py_compile ".\Config\Topaz_Offline_Download_Creator_Downloader.py"
-py -m py_compile ".\Config\Topaz_Offline_Download_Creator_SHA256_Verifier.py"
-py -m py_compile ".\Config\Topaz_Offline_Download_Creator_Server_Repeater.py"
-```
-
-Linux/macOS can use:
-
-```bash
-python3 -m py_compile ...
-```
-
-Compilation proves syntax validity.
-
-It does not prove runtime correctness.
-
----
-
-# 35. Indentation Validation
-
-Python's:
-
-```text
-tabnanny
-```
-
-is also useful for detecting ambiguous indentation.
-
-Example:
-
-```powershell
-py -m tabnanny ".\Topaz_Offline_Download_Creator-7.0.3(262).py"
-```
-
-Generated Python programs should also pass the same check.
-
----
-
-# 36. Certificate Code Tests
-
-Certificate tests validate the implementation without requiring the consolidated self-test to modify the operating system trust store.
-
-Coverage can include:
-
-* certificate generation;
-* expected lifetime;
-* TLS Web Server Authentication EKU;
-* certificate/key consistency;
-* regeneration/rotation behavior;
-* trust-store command construction;
-* platform-specific validation logic;
-* unsafe certificate-path rejection.
-
-Actual installation/removal behavior should additionally be tested on the target operating system when certificate code changes.
-
----
-
-# 37. Self-Test Does Not Replace Platform Testing
-
-A synthetic certificate check cannot fully prove:
-
-```text
-Windows trust-store behavior
-Linux CA integration
-macOS System keychain behavior
-```
-
-on another operating system.
-
-Likewise, Windows junction behavior cannot be completely validated by a Linux filesystem.
-
-Platform-specific functionality should therefore receive native testing.
-
----
-
-# 38. Determinism Tests
-
-Equivalent Creator inputs should produce stable semantic output.
-
-Determinism testing watches generated state such as:
-
-* manifests;
-* Manifest Index;
-* Server Assets;
-* discovered state where applicable;
-* generated programs;
-* launchers.
-
-Unexpected differences between equivalent runs require investigation.
-
----
-
-# 39. Why Determinism Matters
-
-Deterministic generation makes it easier to distinguish:
-
-```text
-intentional change
-```
-
-from:
-
-```text
-unexpected drift
-```
-
-It also improves:
-
-* source review;
-* generated-artifact comparison;
-* release auditing;
-* backup comparison;
-* regression analysis.
-
----
-
-# 40. Self-Test Isolation
-
-Destructive tests should not operate on the user's verified production repository.
-
-The project uses temporary or dedicated self-test workspaces for tests involving:
-
-* fake downloads;
-* corrupt files;
-* recovery state;
-* temporary manifests;
-* route probes;
-* altered generated programs.
-
-Testing should create disposable state whenever practical.
-
----
-
-# 41. Operational State vs. Synthetic Fixtures
-
-A regression fixture is allowed to create controlled temporary state.
-
-The real generated programs are not allowed to become less strict merely to make that synthetic fixture easier to pass.
-
-This distinction is important:
-
-```text
-test fixture isolation
+validated path earlier
       ≠
-production validation weakening
+permission to trust any later object at that pathname
 ```
-
-The production Verifier and Downloader must retain their normal validation rules.
 
 ---
 
-# 42. Static Analysis
+# 45. Pre-Promotion Substitution Test
 
-Static analysis is another release-review layer.
+One negative control replaces the partial after SHA validation but before promotion.
 
-Tools such as Pylint can identify:
-
-* unreachable or unused code;
-* suspicious exception handling;
-* variable mistakes;
-* platform-related issues;
-* structural complexity;
-* stale suppressions.
-
-A numeric lint score is not itself the release goal.
-
-The important question is whether a finding exposes a concrete:
+Expected result:
 
 ```text
-functional
-security
-integrity
-portability
+substitution detected
+      ↓
+candidate not installed
+      ↓
+test PASS
 ```
 
-defect.
+The test fails if substituted bytes become the destination.
 
 ---
 
-# 43. Static Analysis Is Not Runtime Proof
+# 46. Post-Promotion Substitution Test
 
-A clean static-analysis result does not prove:
+Another negative control substitutes installed bytes immediately after managed promotion.
 
-* network behavior;
-* filesystem behavior;
-* TLS behavior;
-* subprocess behavior;
-* route ownership;
-* recovery consistency.
-
-Likewise, a style or complexity warning does not automatically mean runtime behavior is wrong.
-
-Static analysis and runtime testing complement each other.
-
----
-
-# 44. Narrow Fixes and Regression Testing
-
-Once the project is stable, changes should normally respond to concrete defects.
-
-The preferred process is:
+Expected result:
 
 ```text
-demonstrate defect
-       ↓
-identify exact path
-       ↓
-apply narrow correction
-       ↓
-run targeted regression
-       ↓
-run neighboring controls
-       ↓
-run full self-test
+post-install validation rejects changed bytes
 ```
 
-This avoids changing working code simply because another refactor is possible.
+The report must not become successful merely because the pre-promotion candidate had once passed.
 
 ---
 
-# 45. Behavior-Preserving Cleanup
+# 47. Identity-Aware Cleanup Test
 
-Source cleanup can still require validation.
+Cleanup tests should confirm the program does not delete an unexpected replacement object merely because it now occupies the same pathname as a failed managed partial/candidate.
+
+Failing closed is preferable to deleting unrelated data.
+
+---
+
+# 48. Embedded Assets Category
+
+The Creator contains deterministic embedded support/test resources.
+
+Tests validate:
+
+- expected bytes;
+- expected size;
+- expected SHA-256;
+- generated destination;
+- route ownership where applicable.
+
+Embedded content must remain deterministic across regeneration.
+
+---
+
+# 49. Server Assets Category
+
+Server Assets tests verify:
+
+- schema;
+- payload checksum;
+- count;
+- explicit server-visible ownership;
+- interaction with stronger frozen/discovered ownership;
+- recovery reconciliation.
+
+Server Assets does not authorize a file merely because it physically exists.
+
+---
+
+# 50. Discovery Partition Tests
+
+A physical path must not silently belong to both:
+
+```text
+Discovered Inventory
+```
+
+and:
+
+```text
+Discovered Assets
+```
+
+Regression testing should preserve the classification boundary.
+
+---
+
+# 51. Stronger-Owner Promotion Tests
+
+If a formerly discovered path becomes part of stronger current frozen/base state, testing should confirm stale dynamic ownership is removed or reconciled instead of overriding the new owner.
+
+---
+
+# 52. Generated Programs Category
+
+The Creator tests the actual programs it emits:
+
+```text
+Topaz_Offline_Download_Creator_Downloader.py
+Topaz_Offline_Download_Creator_SHA256_Verifier.py
+Topaz_Offline_Download_Creator_Server_Repeater.py
+```
+
+Testing generated output is necessary because:
+
+```text
+Creator source compiles
+      ≠
+generated Python compiles
+```
+
+---
+
+# 53. Generated Program Syntax
+
+Generated programs should be parsed/compiled during release validation.
+
+This catches:
+
+- broken templates;
+- quoting errors;
+- generated indentation errors;
+- missing substitutions;
+- invalid generated Python.
+
+---
+
+# 54. Generated Program Validation Modes
+
+Release validation should also exercise supported metadata/preflight modes, including:
+
+```text
+Downloader --validate-only
+Verifier --validate-only
+```
+
+These check generated configuration/manifests without substituting for the full runtime scan.
+
+---
+
+# 55. Launcher Integrity Tests
+
+Generated platform launchers include expected SHA-256 values for the generated Downloader, Verifier, and Repeater.
+
+Testing should confirm:
+
+- authentic generated program is accepted;
+- altered generated program is rejected;
+- one program cannot be replaced with a stale/mismatched release copy silently.
+
+---
+
+# 56. Transfer-Tool Isolation Tests
+
+Generated Downloader behavior should be checked for transfer-config isolation:
+
+```text
+curl -q
+wget --no-config --no-netrc
+```
+
+This guards against a user's local transfer configuration silently changing integrity-sensitive acquisition semantics.
+
+---
+
+# 57. Certificate Code Category
+
+Certificate tests must model the current two-tier design:
+
+```text
+Topaz Offline Root CA
+      ↓ signs
+server leaf
+```
+
+The Root CA and leaf have different roles and different lifetimes.
+
+---
+
+# 58. Root CA Policy Test
+
+Current Root CA policy:
+
+```text
+validity:       4 hours
+renewal window: 31 minutes
+```
+
+Testing should reject a current active CA that does not satisfy the expected CA role, key/certificate relationship, identity, or lifetime policy.
+
+---
+
+# 59. Server Leaf Policy Test
+
+Current server leaf policy:
+
+```text
+validity:       30 minutes
+renewal window: 5 minutes
+```
+
+Testing should confirm:
+
+- leaf is not a CA;
+- issuer is the managed Root CA;
+- chain validates;
+- key and certificate match;
+- server-authentication usage is valid;
+- required SAN hostnames are present.
+
+---
+
+# 60. Root CA vs. Leaf Trust Test
+
+A core certificate invariant is:
+
+```text
+public Root CA
+=
+client trust anchor
+```
+
+while:
+
+```text
+server leaf
+=
+rotating endpoint certificate
+```
+
+The leaf must not be installed as the trusted root.
+
+---
+
+# 61. Root CA Rollover Tests
+
+Certificate-code testing should cover:
+
+- valid current CA reuse;
+- safe CA rollover;
+- preservation of authenticated public historical CAs;
+- refusal to lose cleanup provenance when old state cannot be authenticated;
+- regeneration of Client-CA package state.
+
+---
+
+# 62. Certificate Removal Identity Tests
+
+Removal helpers must not delete unrelated certificates by display name alone.
+
+Testing should preserve the identity relationship:
+
+```text
+SHA-1
+=
+locate expected store entry
+```
+
+```text
+SHA-256
+=
+verify expected certificate bytes
+```
+
+before managed removal.
+
+---
+
+# 63. Private-Key Permission Tests
+
+Platform-sensitive certificate testing should verify restrictive private-key handling.
 
 Examples include:
 
-* removing unused definitions;
-* simplifying equivalent expressions;
-* renaming local variables;
-* removing redundant exception entries;
-* formatting long lines.
+- Unix private key as regular non-link file with mode `0600`;
+- Windows private-key ACL restricted to the appropriate user context;
+- unsafe replacement/link conditions rejected.
 
-For a behavior-preserving change, useful checks include:
+---
+
+# 64. Linux Trust-Anchor Safety Tests
+
+Linux helper tests should reject:
+
+- symlink trust-anchor destination;
+- non-file trust-anchor destination;
+- unauthenticated existing certificate bytes.
+
+Successful install should verify the installed Root CA bytes and refresh the supported system trust store.
+
+---
+
+# 65. Certificate Self-Test vs. Live Platform Test
+
+The Creator self-test validates certificate **code paths and generated helpers**.
+
+It does not replace a real platform test of:
 
 ```text
-source diff
-+
-AST/semantic comparison where useful
-+
-generated artifact comparison
-+
-compile
-+
-static analysis
-+
-full self-test
+prompt
+      ↓
+elevation
+      ↓
+trust-store install
+      ↓
+HTTPS validation
+      ↓
+removal / reinstallation
 ```
 
-A cleanup should not silently alter integrity or recovery decisions.
+Those operations are intentionally separated.
 
 ---
 
-# 46. Generated Templates Require Extra Care
+# 66. Determinism Category
 
-The Creator contains code that generates other code.
+Determinism testing checks that repeated generation from unchanged trusted inputs does not silently mutate authoritative/generated state.
 
-Therefore:
+Relevant state can include:
+
+- frozen V2 manifests;
+- Manifest Index;
+- Server Assets;
+- generated programs;
+- selected deterministic artifacts.
+
+Unexpected drift is a release concern.
+
+---
+
+# 67. Why Determinism Matters
+
+Without deterministic generation:
 
 ```text
-small Creator edit
+same source
++
+same preserved inputs
 ```
 
-can become:
+could produce unexplained different output.
+
+That makes:
+
+- code review;
+- hashing;
+- backup comparison;
+- regression diagnosis;
+
+much harder.
+
+Determinism turns unexplained output drift into visible evidence.
+
+---
+
+# 68. Static Analysis
+
+Static analysis is useful but separate from runtime correctness.
+
+Tools such as Pylint can identify:
+
+- unreachable/dead code;
+- suspicious variable use;
+- refactor candidates;
+- portability warnings;
+- style problems.
+
+A higher lint score is not itself a reason to change stable behavior.
+
+Concrete correctness/integrity findings take priority over score chasing.
+
+---
+
+# 69. Compile and Parser Checks
+
+Useful release checks include:
 
 ```text
-large generated-program change
+Python compile
+tabnanny / indentation validation
+generated Python compilation
 ```
 
-A change inside an embedded template must be validated in the generated artifact as well as in the Creator source.
+These are necessary but not sufficient.
 
-This is why generated-program comparisons are an important release gate.
-
----
-
-# 47. Testing After Downloader Changes
-
-At minimum, Downloader changes should exercise:
-
-* valid existing file;
-* missing file;
-* invalid file;
-* wrong SHA-256;
-* repair;
-* retry;
-* partial resume;
-* hashless restart behavior;
-* transfer limits;
-* path/object identity;
-* promotion;
-* cleanup;
-* reporting.
-
-Filesystem-related changes should additionally test the relevant native platform behaviors.
+Passing them proves syntax/structure, not full functional correctness.
 
 ---
 
-# 48. Testing After Manifest Changes
+# 70. Platform Validation
 
-Manifest changes should exercise:
+Release validation should cover:
 
-* schema loading;
-* Manifest Index integrity;
-* validated-byte loading;
-* replacement/TOCTOU control;
-* duplicate/conflicting records;
-* cross-manifest consistency;
-* migration;
-* deterministic regeneration.
+```text
+Windows
+Linux
+macOS
+```
 
----
+where practical.
 
-# 49. Testing After Recovery Changes
+Platform-sensitive areas include:
 
-Recovery changes should exercise:
-
-* approved request handling;
-* source selection;
-* actual retrieval mapping;
-* provenance;
-* interruption;
-* partial state;
-* manifest reconciliation;
-* Error.txt state;
-* rerun idempotence;
-* final Verifier behavior.
-
-A recovered physical file by itself is not sufficient evidence of a successful recovery test.
+- Python invocation;
+- generated launcher execution;
+- certificate trust integration;
+- elevation/authorization;
+- hosts-file setup;
+- path semantics;
+- executable permissions;
+- private-key permissions.
 
 ---
 
-# 50. Testing After Repeater Changes
+# 71. Windows Validation
 
-Repeater changes should exercise:
+Useful Windows checks include:
 
-* HTTP;
-* HTTPS;
-* host separation;
-* SNI;
-* route ownership;
-* HTTPS-only routes;
-* deny-by-default behavior;
-* byte-range behavior;
-* unknown approved discovery;
-* concurrent connections.
+- Creator invocation with quoted parentheses;
+- generated `.bat` launcher;
+- Python launcher selection;
+- local-machine Root CA install/remove;
+- UAC cancellation behavior;
+- hosts-file setup;
+- generated-program hash checks;
+- Repeater startup.
 
 ---
 
-# 51. Testing After Certificate Changes
+# 72. Linux Validation
 
-Certificate changes should exercise:
+Useful Linux checks include:
 
-* generation;
-* validity period;
-* EKU;
-* key/certificate matching;
-* installation;
-* current-state detection;
-* rotation;
-* removal;
-* user cancellation;
-* privilege ordering;
-* platform-specific trust verification.
-
-Native operating-system testing remains important.
+- `python3`;
+- generated `.sh` launcher;
+- normal-user startup;
+- sudo only after consent/when required;
+- supported trust-store family detection;
+- trust-anchor permissions;
+- private-key mode;
+- Repeater running non-root.
 
 ---
 
-# 52. Testing After Install-Selection Changes
+# 73. macOS Validation
 
-Selection changes should verify:
+Useful macOS checks include:
 
-* schema validation;
-* saved profile reload;
-* invalid profile rejection;
-* optional group inclusion/exclusion;
-* mandatory dynamic state remains enabled;
-* mutually exclusive choices remain enforced;
-* Downloader and Verifier agree on the same selected inventory;
-* full frozen inventory validation remains intact.
+- `python3`;
+- generated `.command` launcher;
+- System keychain Root CA integration;
+- authorization flow;
+- hosts setup;
+- Repeater startup;
+- removal/reinstallation.
 
 ---
 
-# 53. Testing After Repository Recovery
+# 74. Application-Facing Runtime Test
 
-After a newly discovered asset is integrated:
+Repository validation should eventually be followed by a representative application request.
+
+A good runtime check confirms:
+
+```text
+hostname resolves locally
+      ↓
+TLS / HTTP connection succeeds
+      ↓
+correct route owner selected
+      ↓
+correct local bytes served
+      ↓
+application accepts resource
+```
+
+This tests behavior beyond filesystem integrity.
+
+---
+
+# 75. New Recovery Regression Test
+
+After integrating a newly discovered resource:
 
 ```text
 Creator recovery
       ↓
 Downloader if required
       ↓
-SHA-256 Verifier
+full Verifier
       ↓
-Repeater restart
+restart Repeater
       ↓
-application retest
+retest application feature
 ```
 
-This confirms both repository integrity and runtime compatibility.
+A recovery test is not complete at “download succeeded.”
 
 ---
 
-# 54. Testing After Backup Restore
+# 76. Backup Restore Test
 
-After restoring a repository:
+After restoring a backup:
 
 ```text
-restore
-   ↓
-run matching/current Creator
-   ↓
-reconcile generated state
-   ↓
-run Downloader if required
-   ↓
-run Verifier
-   ↓
-server test
+run current/matching Creator
+      ↓
+reconcile
+      ↓
+Downloader if required
+      ↓
+Verifier PASS
+      ↓
+certificate/network check
+      ↓
+Repeater test
 ```
 
-A backup that copied successfully is not automatically proven intact.
+This verifies both preserved bytes and regenerated runtime state.
 
 ---
 
-# 55. Testing After Repository Move
+# 77. Repository Move Test
 
-After moving the repository to another drive or system, verify:
+After moving the project to another filesystem/path, retest:
 
-* paths;
-* permissions;
-* filesystem behavior;
-* manifests;
-* SHA-256;
-* Repeater serving;
-* certificates where applicable.
+- Creator path derivation;
+- Verifier;
+- permissions;
+- case sensitivity;
+- generated launcher paths;
+- Repeater route access.
 
-A storage move can preserve file contents while changing path or permission behavior.
-
----
-
-# 56. Testing After Python Upgrade
-
-A different Python version can expose compatibility issues even when the project files are unchanged.
-
-Useful checks include:
+The current hierarchy is:
 
 ```text
-compile
-tabnanny
+<ProjectRoot>/
+├── Creator
+└── TopazServer/
+```
+
+---
+
+# 78. Python Upgrade Test
+
+After changing Python versions, record:
+
+- Python version;
+- OS;
+- architecture.
+
+Then run:
+
+```text
+compile checks
 Creator self-test
 Downloader validation
 Verifier
 Repeater
 ```
 
-Record the operating system, architecture, and Python version when investigating interpreter-specific failures.
+The current requirement is Python 3.10 or newer.
 
 ---
 
-# 57. Testing After OS Upgrade
+# 79. OS Upgrade Test
 
-Operating-system upgrades can affect:
+After an operating-system upgrade, prioritize retesting:
 
-* certificate stores;
-* security policy;
-* firewall behavior;
-* Python availability;
-* shell behavior;
-* filesystem behavior;
-* elevation;
-* hosts-file access.
+- certificate trust;
+- privilege flow;
+- hosts/network setup;
+- firewall behavior;
+- launcher execution;
+- Python availability;
+- filesystem semantics.
 
-Repository SHA-256 values may remain correct while platform integration changes.
-
----
-
-# 58. Performance Testing
-
-Performance testing is useful for:
-
-* Downloader throughput;
-* large-file resume;
-* full repository SHA-256 scans;
-* ZIP validation;
-* Creator startup;
-* self-test runtime;
-* storage performance.
-
-Performance improvements must preserve the same acceptance criteria.
-
-For example:
-
-```text
-faster
-```
-
-must not be achieved by silently changing:
-
-```text
-verified
-```
-
-into:
-
-```text
-assumed valid
-```
+Repository bytes can remain valid while platform integration changes.
 
 ---
 
-# 59. Release Validation Chain
+# 80. Test Logging
 
-A stable release should establish:
+Useful test evidence records:
 
 ```text
-Creator source valid
-        ↓
-generated programs valid
-        ↓
-generated artifacts consistent
-        ↓
-targeted regressions pass
-        ↓
-consolidated self-test passes
-        ↓
-Downloader behavior passes
-        ↓
-Verifier behavior passes
-        ↓
-Repeater / TLS behavior passes
-        ↓
-platform checks pass
-        ↓
-representative application tests pass
+timestamp
+version/build
+platform
+Python version
+test description
+expected result
+actual result
+PASS / FAIL / expected rejection
 ```
 
-No single stage replaces the others.
+The descriptive behavior matters more than an internal sequence number.
 
 ---
 
-# 60. Repository Known-Good Point
+# 81. Descriptive Test Names
 
-A repository reaches a strong known-good point after:
+Prefer:
+
+```text
+Verifier rejects manifest replaced after authentication
+```
+
+over an unexplained numeric label.
+
+Public documentation should describe the invariant being tested.
+
+---
+
+# 82. Explicit PASS Criteria
+
+A targeted regression should state what success means.
+
+Example:
+
+```text
+Setup:
+Discovered Assets write succeeds.
+Server Assets write fails.
+
+PASS:
+Next Creator run restores compatible Server Assets
+without prematurely marking Error.txt fixed.
+```
+
+---
+
+# 83. Explicit FAIL Criteria
+
+The same test should define the failure condition.
+
+Example:
+
+```text
+FAIL:
+Error.txt becomes REPORTED-FIXED
+while required Server Assets state is still missing.
+```
+
+Objective criteria prevent ambiguous “looks okay” results.
+
+---
+
+# 84. Test Independence
+
+Where practical, targeted tests should use:
+
+- temporary directories;
+- isolated generated artifacts;
+- explicit setup;
+- explicit teardown;
+- controlled network stubs;
+- controlled filesystem substitution.
+
+One test should not silently depend on hidden residue from another.
+
+---
+
+# 85. Destructive-Test Cleanup
+
+After an intentionally destructive test:
+
+- remove temporary state;
+- restore/regenerate manifests as appropriate;
+- regenerate generated programs when needed;
+- rerun the full Verifier.
+
+Do not leave the production preservation tree in a deliberately damaged test state.
+
+---
+
+# 86. Release Artifact Validation
+
+The release bundle itself can be checked for:
+
+- archive CRC;
+- safe extraction paths;
+- absence of unintended symlinks;
+- expected files;
+- generated-artifact consistency;
+- exact reviewed Creator identity.
+
+This is distinct from repository model-file verification.
+
+---
+
+# 87. Source and Generated SHA-256
+
+For engineering audit work, SHA-256 of the Creator and generated artifacts can identify the exact bytes reviewed.
+
+This is useful for:
+
+- reproducibility;
+- diff review;
+- audit evidence;
+- avoiding confusion among similarly named local copies.
+
+These engineering hashes should not be confused with model-inventory authority.
+
+---
+
+# 88. Release-Blocking Findings
+
+A release-blocking test finding should be concrete.
+
+Examples:
+
+- incorrect file acceptance;
+- incorrect manifest trust;
+- route-owner escape;
+- unsafe filesystem mutation;
+- incomplete recovery falsely marked Fixed;
+- broken generated program;
+- incorrect TLS/certificate behavior;
+- platform startup failure;
+- inconsistent persistent state.
+
+---
+
+# 89. Non-Blocking Cleanup
+
+Examples that can be non-blocking after validation:
+
+- dead code;
+- stale comments;
+- harmless naming cleanup;
+- lint-only refactor opportunity;
+- redundant inactive branch.
+
+Stable working code should not be churned merely because another stylistic cleanup is possible.
+
+---
+
+# 90. Regression Fix Rule
+
+A useful engineering rule is:
+
+```text
+concrete defect
+      ↓
+narrow fix
+      ↓
+targeted regression
+      ↓
+full validation
+```
+
+rather than:
+
+```text
+speculative concern
+      ↓
+broad refactor
+      ↓
+new uncertainty
+```
+
+---
+
+# 91. Final Release Validation
+
+Before treating a package as the stable baseline, establish that:
+
+- intended Creator source is being used;
+- generated tools match it;
+- frozen/dynamic manifests are valid;
+- consolidated self-test passes;
+- expected rejection cases reject;
+- Downloader validation passes;
+- full Verifier passes;
+- Repeater route behavior passes;
+- certificate code passes;
+- platform launchers/helpers behave correctly.
+
+---
+
+# 92. Known-Good Baseline
+
+Once required validation succeeds, the state can become a known-good baseline for:
+
+- backups;
+- later diffs;
+- upgrade testing;
+- recovery testing;
+- regression comparison.
+
+---
+
+# 93. Trusted Backup Point
+
+The preferred backup checkpoint remains:
 
 ```text
 Downloader complete
@@ -1304,142 +1565,72 @@ Verifier PASS
 server test PASS
         ↓
 no unresolved recovery state
+        ↓
+backup
 ```
 
-That is also the preferred point for creating a full backup.
+A self-test PASS by itself does not replace repository verification or runtime testing.
 
 ---
 
-# 61. Testing Principles
+# 94. Interpreting a Clean Self-Test
 
-The testing model can be summarized as:
+A clean consolidated self-test means:
 
-```text
-1. Compilation is only the first gate.
+> the current Creator's built-in regression checks behaved as expected under the tested environment.
 
-2. Generated artifacts must be tested.
+It does not prove:
 
-3. Valid state must succeed.
+- every hardware/filesystem combination;
+- every future Topaz version;
+- every external network condition;
+- every application feature;
+- every possible concurrency race.
 
-4. Invalid state must be rejected.
-
-5. Expected REJECTED behavior can mean test PASS.
-
-6. Downloader and Verifier remain separate validation layers.
-
-7. Manifest bytes validated must be the bytes consumed.
-
-8. Recovery must survive interrupted state.
-
-9. Partials must not cross unsafe trust boundaries.
-
-10. Managed filesystem paths must remain bound to intended objects.
-
-11. Route ownership must remain explicit.
-
-12. HTTP and HTTPS behavior must remain policy-correct.
-
-13. SNI state must remain connection-local.
-
-14. Certificate behavior must be tested on relevant platforms.
-
-15. Install selection must not weaken selected-asset integrity.
-
-16. Generated output must remain reproducible.
-
-17. Concrete defects receive narrow fixes.
-
-18. Full regression follows trust-boundary changes.
-```
+Those boundaries remain covered by targeted/platform/runtime testing.
 
 ---
 
-# 62. Release Checklist
+# 95. Testing Responsibility Summary
 
-Before treating a release as stable:
-
-* [ ] Creator compiles.
-* [ ] Creator passes `tabnanny`.
-* [ ] Generated Downloader compiles.
-* [ ] Generated Verifier compiles.
-* [ ] Generated Repeater compiles.
-* [ ] Generated launchers are valid.
-* [ ] Manifest/database validation passes.
-* [ ] Manifest replacement/TOCTOU controls pass.
-* [ ] Downloader valid-file checks pass.
-* [ ] Downloader repair checks pass.
-* [ ] Downloader partial/resume checks pass.
-* [ ] Downloader filesystem/object-identity controls pass.
-* [ ] Transfer-limit controls pass.
-* [ ] Recovery reconciliation passes.
-* [ ] Error.txt state transitions are correct.
-* [ ] Route ownership passes.
-* [ ] Deny-by-default route controls pass.
-* [ ] HTTP/range behavior passes.
-* [ ] Embedded Assets checks pass.
-* [ ] Server Assets checks pass.
-* [ ] Generated-program integrity checks pass.
-* [ ] Certificate code checks pass.
-* [ ] Install-selection checks pass.
-* [ ] Determinism checks pass.
-* [ ] Expected rejection tests pass.
-* [ ] Static-analysis findings are reviewed.
-* [ ] Native platform-sensitive checks pass where required.
-* [ ] Full consolidated self-test passes.
-* [ ] SHA-256 Verifier passes on the final repository.
-* [ ] Server test passes.
-* [ ] No unresolved recovery state remains.
+| Area | Primary validation |
+| --- | --- |
+| **Creator source** | Compile/static review/self-test |
+| **Manifest / Database** | Frozen/dynamic schema, checksums, identity, consistency |
+| **Route Ownership** | Exact host/path/scheme authority and deny-by-default behavior |
+| **HTTP / Range** | GET/HEAD/range/status/header behavior |
+| **Recovery** | Authorization, HTTPS acquisition, provenance, reconciliation, report closure |
+| **Filesystem safety** | Descriptor/object identity, links, promotion, cleanup |
+| **Embedded Assets** | Deterministic bytes/size/hash/placement |
+| **Server Assets** | Explicit server-visible ownership and payload consistency |
+| **Generated Programs** | Syntax, validation modes, launcher hash checks |
+| **Certificate Code** | Root CA, leaf, chain, helpers, rollover/removal identity |
+| **Determinism** | Stable output under unchanged trusted inputs |
+| **Verifier** | Independent final repository validation |
+| **Platform integration** | Launchers, trust store, privilege flow, hosts setup |
+| **Application runtime** | Real local request/response compatibility |
 
 ---
 
-# 63. What a Self-Test PASS Means
+# 96. Where to Go Next
 
-A complete self-test PASS means that the current generated package satisfied the regression controls exercised by the self-test environment.
-
-It does **not** mean:
-
-* every possible network condition has been tested;
-* every filesystem implementation behaves identically;
-* every Topaz application version has been exercised;
-* every operating-system trust store has been modified and tested;
-* future unknown resources cannot exist.
-
-The self-test is a strong regression gate, not a claim of infinite coverage.
-
----
-
-# 64. Final Principle
-
-The purpose of the project's testing system is not simply to produce:
-
-```text
-PASS
-```
-
-at the end of a script.
-
-Its purpose is to establish that:
-
-> **valid state is accepted, invalid state is rejected, interrupted state can be recovered safely, generated components agree with each other, and a change has not weakened the integrity boundaries the project depends on.**
-
----
-
-# 65. Where to Go Next
-
-The next page documents current limitations and boundaries:
+The next page documents boundaries and non-goals that remain even when all current validation passes:
 
 **[17. Known Limitations](Known-Limitations)**
 
 Related pages:
 
-* **[Downloader](Downloader)**
-* **[SHA-256 Verifier](SHA-256-Verifier)**
-* **[HTTPS Server / Repeater](HTTPS-Server-and-Repeater)**
-* **[Certificates & Local HTTPS](Certificates-and-Local-HTTPS)**
-* **[Manifests & Asset Inventory](Manifests-and-Asset-Inventory)**
-* **[Dynamic Recovery & Error Discovery](Dynamic-Recovery-and-Error-Discovery)**
-* **[Integrity & Trust Model](Integrity-and-Trust-Model)**
-* **[Developer / Engineering Notes](Developer-and-Engineering-Notes)**
+- **[Installation & Quick Start](Installation-and-Quick-Start)**
+- **[Offline Download Creator](Offline-Download-Creator)**
+- **[Downloader](Downloader)**
+- **[SHA-256 Verifier](SHA-256-Verifier)**
+- **[HTTPS Server / Repeater](HTTPS-Server-and-Repeater)**
+- **[Certificates & Local HTTPS](Certificates-and-Local-HTTPS)**
+- **[Manifests & Asset Inventory](Manifests-and-Asset-Inventory)**
+- **[Dynamic Recovery & Error Discovery](Dynamic-Recovery-and-Error-Discovery)**
+- **[Integrity & Trust Model](Integrity-and-Trust-Model)**
+- **[Troubleshooting](Troubleshooting)**
+- **[Developer / Engineering Notes](Developer-and-Engineering-Notes)**
 
 ---
 
