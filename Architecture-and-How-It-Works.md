@@ -1,1735 +1,1465 @@
 # Architecture / How It Works
 
-> This page explains the internal architecture of the **Topaz Offline Download Server** and how the Creator, Downloader, Verifier, manifests, recovery system, and HTTPS Server / Repeater work together.
+> This page explains how the **Topaz Offline Download Server** is structured and how the Creator, installation profile, Downloader, Verifier, manifests, recovery system, certificate system, and Server Repeater work together.
 
-For installation instructions, see **[Installation & Quick Start](Installation-and-Quick-Start)**.
+For setup instructions, see **[Installation & Quick Start](Installation-and-Quick-Start)**.
 
 ---
 
-# 1. Architectural Overview
-
-The Topaz Offline Download Server is not a single program.
-
-It is a coordinated system made up of several generated tools, manifest files, repository data, platform helpers, and runtime services.
-
-At a high level, the system performs six jobs:
-
-1. **Describe** the known Topaz asset inventory.
-2. **Download** required assets into a local repository.
-3. **Verify** the physical repository against integrity metadata.
-4. **Serve** those assets through locally controlled HTTP/HTTPS endpoints.
-5. **Observe** previously unknown application requests.
-6. **Recover and reconcile** newly discovered assets without silently weakening repository integrity.
-
-The overall architecture is:
+# 1. Current Implementation
 
 ```text
-                    ┌─────────────────────────┐
-                    │ Offline Download Creator│
-                    └────────────┬────────────┘
-                                 │
-              Generates tools, manifests, helpers
-                                 │
-          ┌──────────────────────┼──────────────────────┐
-          │                      │                      │
-          ▼                      ▼                      ▼
-┌─────────────────┐   ┌─────────────────────┐   ┌────────────────────┐
-│    Downloader   │   │   SHA-256 Verifier │   │ Server / Repeater  │
-└────────┬────────┘   └──────────┬──────────┘   └─────────┬──────────┘
-         │                       │                        │
-         │ writes/checks         │ reads/checks           │ serves
-         ▼                       ▼                        ▼
-┌────────────────────────────────────────────────────────────────────┐
-│                     Offline Asset Repository                       │
-└──────────────────────────────┬─────────────────────────────────────┘
-                               │
-                               ▼
-                 ┌──────────────────────────┐
-                 │ Manifest / Inventory Data│
-                 └────────────┬─────────────┘
-                              │
-                ┌─────────────┴──────────────┐
-                │                            │
-                ▼                            ▼
-     ┌────────────────────┐       ┌──────────────────────┐
-     │ Known Server Assets│       │ Discovered Assets    │
-     └────────────────────┘       └──────────┬───────────┘
-                                             │
-                                             ▼
-                                   Recovery / Reconciliation
+Topaz Offline Download Creator 7.0.3
+Build 262
 ```
+
+The project is not one monolithic runtime program.
+
+It is a coordinated generated system whose components have separate responsibilities and trust boundaries.
 
 ---
 
-# 2. Design Principle: Separate Generation, Download, Verification, and Serving
+# 2. Architectural Goals
 
-A central design choice is that the project does **not** put every responsibility into one large runtime program.
+At a high level, the system performs these jobs:
 
-Instead, each major function is separated.
+1. **Describe** the complete preserved asset inventory.
+2. **Select** which optional application/version groups are active.
+3. **Acquire** the required physical assets.
+4. **Verify** repository and manifest integrity independently.
+5. **Serve** approved local application-facing routes.
+6. **Observe** approved unresolved runtime requests.
+7. **Recover** additional resources when an acceptable source can be established.
+8. **Reconcile** persistent state after recovery or migration.
+9. **Preserve** enough metadata to verify the repository again later.
+
+---
+
+# 3. System Overview
+
+```text
+                         Creator Source
+                              │
+                              ▼
+                    Generated Project State
+                              │
+            ┌─────────────────┼─────────────────┐
+            │                 │                 │
+            ▼                 ▼                 ▼
+       Full Inventory   Install Selection   Platform/TLS
+            │                 │              Helpers
+            └────────┬────────┘                 │
+                     ▼                          │
+              Active Requirements               │
+                     │                          │
+          ┌──────────┴──────────┐               │
+          │                     │               │
+          ▼                     ▼               ▼
+      Downloader             Verifier       Repeater
+          │                     │               │
+          ▼                     │               │
+   Physical Repository ◄────────┘───────────────┘
+          │
+          ▼
+ Manifest / Recovery State
+          │
+   ┌──────┴─────────┐
+   │                │
+   ▼                ▼
+Known State    Discovered State
+   │                │
+   └──────┬─────────┘
+          ▼
+     Reconciliation
+```
+
+The important point is that each component works from coordinated generated state but does not perform every role itself.
+
+---
+
+# 4. Separation of Responsibilities
+
+The system deliberately separates generation, mutation, verification, and serving.
 
 ## Creator
 
-The Creator is responsible for generating the current project state.
+The Creator defines and generates current project state.
 
-It produces:
+It produces or reconciles:
 
-- the Downloader;
-- the SHA-256 Verifier;
-- the Server Repeater;
-- manifest and inventory files;
-- embedded support assets;
-- platform helpers;
+- inventory/manifests;
+- installation-selection state;
+- Downloader;
+- SHA-256 Verifier;
+- Server Repeater;
+- platform launchers;
 - certificate helpers;
-- launchers;
-- other generated configuration.
-
-The Creator is therefore the source of the generated package structure.
-
----
+- embedded support resources;
+- reports and configuration.
 
 ## Downloader
 
-The Downloader is responsible for constructing and repairing the physical asset repository.
+The Downloader changes physical repository state.
 
-It performs tasks such as:
+It acquires, repairs, stages, validates, and promotes files required by the active installation profile.
 
-- downloading known assets;
-- validating existing files;
-- checking expected sizes;
-- checking SHA-256 values;
-- resuming or replacing eligible downloads;
-- retrying failures;
-- performing repair downloads;
-- updating download-related reports.
+## Verifier
 
-The Downloader does not replace the Verifier.
+The Verifier independently inspects repository and manifest state.
 
----
+It does not download the normal repository.
 
-## SHA-256 Verifier
+## Server Repeater
 
-The Verifier independently checks the resulting repository.
+The Repeater serves approved application-facing routes and records approved unresolved requests.
 
-Its purpose is to answer:
-
-> Does the physical repository agree with the integrity state described by the current project manifests and inventory?
-
-It validates the completed repository independently of the Downloader's normal transfer path.
+It does not automatically convert arbitrary requests into trusted repository state.
 
 ---
 
-## Server / Repeater
+# 5. The Generated Package Is a Matched Set
 
-The Server Repeater is the application-facing component.
-
-Its responsibilities include:
-
-- accepting local requests;
-- handling supported Topaz hostnames;
-- serving HTTPS;
-- matching URL paths to local files;
-- serving known resources;
-- detecting unresolved requests;
-- recording recovery information;
-- preserving route and host distinctions where required.
-
-This separation reduces the chance that a transfer success is mistaken for a verification success, or that runtime serving logic becomes responsible for rewriting repository trust state.
-
----
-
-# 3. Creator as the Package Generator
-
-The Creator is the starting point for the generated system.
-
-Conceptually:
-
-```text
-Creator source
-     │
-     ├── embeds inventory
-     ├── embeds configuration
-     ├── embeds platform logic
-     ├── embeds generated program templates
-     └── embeds support resources
-             │
-             ▼
-      Generated project package
-```
-
-The generated tools are intended to work together as one release set.
-
-That means the following should normally come from the same Creator run:
+The following should normally come from the same Creator generation:
 
 ```text
 Downloader
 Verifier
 Server Repeater
 Manifest Index
-Server Assets
-Discovered Assets
-Platform launchers
-Certificate helpers
-Embedded support files
+inventory/manifests
+installation-selection state
+platform launchers
+certificate helpers
+embedded resources
 ```
 
-Mixing generated tools from different Creator revisions can create inconsistent expectations about:
+Mixing generated components from unrelated revisions can create disagreement about:
 
-- manifest format;
-- file locations;
-- integrity rules;
+- schemas;
+- paths;
+- inventory;
+- integrity requirements;
 - recovery behavior;
 - route ownership;
 - certificate behavior.
 
-For that reason, the generated package should be treated as a coordinated release unit.
+The generated package should therefore be treated as one release unit.
 
 ---
 
-# 4. The Offline Repository
+# 6. Full Inventory vs. Active Installation
 
-The offline repository contains the physical files that will eventually be served to Topaz applications.
-
-These can include:
-
-- AI model files;
-- ZIP archives;
-- configuration resources;
-- XML files;
-- application support files;
-- test resources;
-- recovered runtime assets.
-
-The repository is not trusted merely because files exist on disk.
-
-Each file may have associated metadata such as:
+The project now separates:
 
 ```text
-Logical identity
-Source URL
-Local path
-Expected size
-Expected SHA-256
-Application association
-Host association
-Discovery provenance
-Recovery state
-```
-
-The repository and the manifests together form the usable offline system.
-
----
-
-# 5. Logical Assets vs. Physical Files
-
-One important architectural distinction is the difference between a **logical asset record** and a **physical file**.
-
-Multiple logical inventory entries can sometimes refer to the same underlying physical content.
-
-Conceptually:
-
-```text
-Logical URL A ─┐
-               ├──► Physical file X
-Logical URL B ─┘
-```
-
-This means repository accounting can involve separate counts for:
-
-- logical inventory entries;
-- physical files;
-- found files;
-- missing files;
-- repaired files.
-
-A logical inventory count should therefore not automatically be interpreted as the number of unique files stored on disk.
-
-This distinction is important when reading Downloader or Verifier reports.
-
----
-
-# 6. Asset Identity
-
-An asset can be identified by more than its filename.
-
-Depending on the resource, meaningful identity may include:
-
-```text
-Hostname
-URL path
-Filename
-Application family
-Expected size
-Expected SHA-256
-Manifest record
-```
-
-Two URLs with the same filename are not necessarily interchangeable.
-
-Likewise:
-
-```text
-same filename
-      ≠
-same logical asset
-```
-
-and:
-
-```text
-same byte content
-      ≠
-same request identity
-```
-
-The server therefore preserves URL and host relationships rather than flattening every resource into one undifferentiated filename pool.
-
----
-
-# 7. Manifest Architecture
-
-The project uses manifest/inventory files to describe the repository.
-
-The architecture intentionally separates different classes of information.
-
-At a high level:
-
-```text
-                  Manifest Index
-                       │
-           ┌───────────┴────────────┐
-           │                        │
-           ▼                        ▼
-     Server Assets            Discovered Assets
-           │                        │
-           └──────────┬─────────────┘
-                      ▼
-              Physical Repository
-```
-
-The exact file formats are documented on **[Manifests & Asset Inventory](Manifests-and-Asset-Inventory)**.
-
----
-
-# 8. Server Assets
-
-The Server Assets inventory describes assets that the local server can recognize as part of its known serving state.
-
-A Server Asset record may contain information such as:
-
-- request URL;
-- hostname;
-- local path;
-- size;
-- SHA-256;
-- aliases;
-- source information;
-- resource metadata.
-
-The Server Assets inventory is a key part of the runtime serving architecture because the Repeater needs a structured way to determine:
-
-> What known local resource corresponds to this incoming Topaz request?
-
----
-
-# 9. Discovered Assets
-
-The Discovered Assets inventory records resources learned dynamically from application behavior or recovery activity.
-
-This solves an important real-world problem:
-
-> The original inventory cannot always know every resource that every application version may request.
-
-A discovered record can preserve information about:
-
-- the observed request;
-- the recovered source;
-- file integrity;
-- provenance;
-- relationship to the server inventory.
-
-Discovered state is intentionally separate from the original known inventory because:
-
-```text
-Observed
-   ≠
-Automatically trusted
-```
-
-The recovery system exists to bridge that gap.
-
----
-
-# 10. Why Two Manifest Roles Exist
-
-The project uses separate server and discovery roles so that runtime discovery does not automatically rewrite the known server inventory without validation.
-
-Conceptually:
-
-```text
-Unknown request
-      │
-      ▼
-Discovered state
-      │
-      ▼
-Recovery
-      │
-      ▼
-Integrity established
-      │
-      ▼
-Reconciliation
-      │
-      ▼
-Server-visible state
-```
-
-This allows the project to distinguish between:
-
-- a URL that was merely observed;
-- a file that was downloaded;
-- a file whose integrity was measured;
-- a file whose provenance is known;
-- a record that has been reconciled into the serving state.
-
-That distinction is especially important when recovering assets after application runtime errors.
-
----
-
-# 11. Manifest Index
-
-The Manifest Index acts as an integrity-aware reference point for the manifest set.
-
-Its purpose is to prevent the rest of the project from blindly trusting arbitrary manifest content.
-
-Conceptually:
-
-```text
-Manifest Index
-      │
-      ├── identifies expected manifest
-      ├── identifies integrity state
-      └── anchors manifest loading
-```
-
-The Verifier and other components can use the index to ensure they are working with the expected generated manifest state.
-
-This becomes important when detecting:
-
-- accidental edits;
-- stale files;
-- inconsistent generated state;
-- unexpected manifest replacement.
-
----
-
-# 12. Download Architecture
-
-The Downloader follows a validation-oriented workflow rather than a simple:
-
-```text
-GET URL → write file → done
-```
-
-The intended flow is closer to:
-
-```text
-Inventory record
-      │
-      ▼
-Determine expected local path
-      │
-      ▼
-Does file already exist?
-      │
-   ┌──┴───┐
-   │      │
-  Yes     No
-   │      │
-   ▼      ▼
-Validate  Download
-existing      │
-file          ▼
-   │      Transfer completed?
-   │          │
-   │       ┌──┴───┐
-   │       │      │
-   │      Yes     No
-   │       │      │
-   ▼       ▼      ▼
-Integrity checks Retry / Report
-   │
-   ▼
-Accept or repair
-```
-
----
-
-# 13. Existing-File Validation
-
-The Downloader should not automatically redownload a file simply because the inventory references it.
-
-Instead, if an expected file is already present, the Downloader can validate it against available authoritative metadata.
-
-Where authoritative SHA-256 exists:
-
-```text
-Existing file
-      │
-      ▼
-Size check
-      │
-      ▼
-SHA-256 check
-      │
-   ┌──┴───┐
-   │      │
- Match   Fail
-   │      │
-   ▼      ▼
- Keep    Repair
-```
-
-This allows a large repository to be reused efficiently without sacrificing integrity.
-
----
-
-# 14. Download Acceptance
-
-A successful HTTP transfer is only one step.
-
-Where authoritative metadata is available, the file should pass the relevant integrity tests before it is accepted as the expected asset.
-
-Conceptually:
-
-```text
-Transfer succeeded
-       │
-       ▼
-Expected size available?
-       │
-       ▼
-Size matches?
-       │
-       ▼
-Expected SHA-256 available?
-       │
-       ▼
-SHA-256 matches?
-       │
-       ▼
-Accept asset
-```
-
-If the authoritative SHA-256 does not match, the file should not be accepted simply because:
-
-- the server returned HTTP 200;
-- the file has the expected name;
-- the file has a plausible size;
-- the transfer completed without a network error.
-
----
-
-# 15. Partial Downloads
-
-Partial-file behavior is a particularly sensitive part of the architecture.
-
-A partial file can represent:
-
-- an interrupted valid transfer;
-- bytes from a failed source;
-- bytes written before a redirect was rejected;
-- bytes from an older transport path;
-- stale data from a previous attempt.
-
-Therefore:
-
-```text
-Partial file exists
-       ≠
-Safe to resume automatically
-```
-
-Resume behavior must preserve source and trust boundaries.
-
-A valid implementation should avoid constructing a final file from bytes whose provenance cannot be safely combined.
-
-Conceptually:
-
-```text
-Partial bytes from source A
-        +
-Remaining bytes from source B
-        ≠
-Automatically trustworthy final asset
-```
-
-The Downloader's current behavior is designed to avoid treating mixed-provenance content as a valid authenticated result.
-
-This subject is covered in more detail on **[Integrity & Trust Model](Integrity-and-Trust-Model)**.
-
----
-
-# 16. HTTP and HTTPS Source Relationships
-
-Some Topaz application traffic historically exposes relationships where an application may encounter:
-
-```text
-HTTP URL
-   ↕
-HTTPS equivalent
-```
-
-The project can preserve an HTTP-to-HTTPS relationship without making HTTP the first trust authority.
-
-Conceptually:
-
-```text
-Observed HTTP request
-       │
-       ▼
-Known HTTPS twin?
-       │
-    ┌──┴───┐
-    │      │
-   Yes     No
-    │      │
-    ▼      ▼
-Prefer     Follow approved
-HTTPS      recovery policy
-```
-
-Where an HTTPS equivalent is known and usable, the project can retrieve and validate content using HTTPS while preserving the original request alias needed for serving compatibility.
-
-This keeps transport compatibility separate from trust establishment.
-
----
-
-# 17. Retry and Repair Architecture
-
-The Downloader distinguishes between ordinary download attempts and repair behavior.
-
-A typical repair flow is:
-
-```text
-Expected asset
-      │
-      ▼
-Missing or invalid
-      │
-      ▼
-Download attempt
-      │
-      ▼
-Integrity failure?
-      │
-   ┌──┴───┐
-   │      │
-  No     Yes
-   │      │
-   ▼      ▼
-Accept   Retry / repair path
-             │
-             ▼
-       Validate replacement
-```
-
-Repair should result in a file that passes the same required integrity standard as a normal accepted asset.
-
-A repair does not mean:
-
-```text
-downloaded something new
-```
-
-It means:
-
-```text
-replaced invalid/missing state
-with validated expected state
-```
-
----
-
-# 18. Independent Verification Architecture
-
-The SHA-256 Verifier exists because the project does not rely solely on the Downloader's own success state.
-
-The Verifier performs an independent pass over the repository.
-
-Conceptually:
-
-```text
-Manifest Index
-      │
-      ▼
-Load expected manifests
-      │
-      ▼
-Validate manifest relationships
-      │
-      ▼
-Enumerate expected assets
-      │
-      ▼
-Check physical files
-      │
-      ▼
-Check size / SHA-256
-      │
-      ▼
-Check discovered/server consistency
-      │
-      ▼
-Report final repository state
-```
-
-This gives the project an independent integrity boundary between:
-
-```text
-Downloader says it succeeded
-```
-
-and:
-
-```text
-Repository independently verifies
-```
-
----
-
-# 19. Why Independent Verification Matters
-
-Independent verification can detect problems that a transfer-oriented process may not expose clearly.
-
-Examples include:
-
-- stale files;
-- wrong files at correct paths;
-- hash mismatches;
-- manifest inconsistency;
-- discovered assets missing from server state;
-- server records missing required integrity information;
-- unexpected physical-file state;
-- incomplete recovery.
-
-The Verifier is therefore part of the repository architecture, not merely a debugging utility.
-
----
-
-# 20. Server Repeater Architecture
-
-The Server Repeater is the runtime component that interacts with Topaz applications.
-
-Its high-level flow is:
-
-```text
-Incoming request
-      │
-      ▼
-Determine protocol / host
-      │
-      ▼
-Match route
-      │
-      ▼
-Resolve known asset
-      │
-   ┌──┴────┐
-   │       │
- Found   Unknown
-   │       │
-   ▼       ▼
-Serve    Recovery / error path
-```
-
-The Repeater must preserve enough information about the request to distinguish:
-
-- hostname;
-- path;
-- protocol;
-- route ownership;
-- known aliases;
-- approved recovery candidates.
-
----
-
-# 21. Hostname Architecture
-
-Topaz software can use multiple hostnames.
-
-Known project handling has included hosts such as:
-
-```text
-models.topazlabs.com
-image-models.topazlabs.com
-models-r2.topazlabs.com
-video-models.topazlabs.com
-veai-models.topazlabs.com
-et.topazlabs.com
-api.topaz-labs.net
-```
-
-These hostnames are not simply cosmetic.
-
-Different hosts can represent:
-
-- different product generations;
-- different model families;
-- different request paths;
-- different historical infrastructure.
-
-The server therefore preserves hostname-aware routing rather than flattening every request into one generic endpoint.
-
----
-
-# 22. Local Name Resolution
-
-For the Repeater to receive a Topaz request, the supported hostname must resolve to the machine running the local server.
-
-The normal path is:
-
-```text
-Topaz application
-      │
-      ▼
-DNS / hosts lookup
-      │
-      ▼
-Local or LAN server address
-      │
-      ▼
-Server Repeater
-```
-
-The generated platform helpers can assist with the required hosts/network configuration.
-
-This mechanism is separate from HTTPS certificate trust.
-
-Both must be correct:
-
-```text
-Hostname resolves locally
-        +
-TLS certificate is trusted
-        =
-Application can establish local HTTPS request
-```
-
----
-
-# 23. HTTPS Architecture
-
-The Repeater supports HTTPS because supported Topaz applications expect TLS-protected endpoints.
-
-The HTTPS architecture includes:
-
-- local certificate generation;
-- certificate installation;
-- server-name handling;
-- local trust validation;
-- certificate rotation/replacement;
-- platform-specific trust-store handling.
-
-Conceptually:
-
-```text
-Topaz application
-      │
-      ▼
-TLS connection for Topaz hostname
-      │
-      ▼
-Local certificate presented
-      │
-      ▼
-Certificate trusted by OS
-      │
-      ▼
-HTTPS session established
-      │
-      ▼
-Repeater serves local resource
-```
-
----
-
-# 24. SNI and Host-Specific TLS Handling
-
-Modern TLS clients can send the requested hostname using Server Name Indication, or SNI.
-
-The Repeater uses the hostname associated with the TLS connection to select the appropriate local serving context.
-
-Conceptually:
-
-```text
-TLS ClientHello
-      │
-      └── SNI: models.topazlabs.com
-                       │
-                       ▼
-              Repeater TLS handler
-                       │
-                       ▼
-            Host-aware local certificate
-```
-
-Correct SNI association is important when one Repeater handles multiple Topaz hostnames.
-
-The connection identity must remain associated with the correct socket/request context rather than being confused with another simultaneous connection.
-
----
-
-# 25. HTTP and HTTPS Route Ownership
-
-The project can expose both HTTP and HTTPS behavior where required, but route ownership must remain explicit.
-
-A resource that is intentionally HTTPS-only should not become accidentally available through an HTTP route simply because a similar path exists.
-
-Conceptually:
-
-```text
-Request
-   │
-   ├── HTTP  ──► HTTP route table
-   │
-   └── HTTPS ──► HTTPS route table
-```
-
-A route should be served only by the protocol/host combination that owns it.
-
-This protects expected behavior and prevents accidental cross-protocol collisions.
-
----
-
-# 26. Request-to-File Mapping
-
-Once a request reaches the Repeater, the server must map it to the correct local resource.
-
-Conceptually:
-
-```text
-Host + URL path
-       │
-       ▼
-Normalize request identity
-       │
-       ▼
-Search known server asset records
-       │
-       ▼
-Resolve local repository path
-       │
-       ▼
-Validate serving eligibility
-       │
-       ▼
-Return file
-```
-
-The mapping logic must preserve the distinction between:
-
-- aliases;
-- canonical source URLs;
-- recovered URLs;
-- local paths;
-- physical files.
-
----
-
-# 27. Embedded Local Resources
-
-Some project resources are intentionally embedded and served locally rather than downloaded as normal Topaz model assets.
-
-These can include self-test or support resources.
-
-Examples used by the project have included:
-
-```text
-/v1/downloader-test.txt
-/v1/brisque.xml
-```
-
-Embedded resources allow the project to test parts of the local serving and download path without depending on a large external model asset.
-
-They also help distinguish:
-
-```text
-server route works
+complete preserved inventory
 ```
 
 from:
 
 ```text
-upstream model download works
+currently required installation
 ```
 
----
+The complete inventory remains part of the Creator's reference state.
 
-# 28. Runtime Unknown-Asset Detection
-
-If an approved application request reaches the Repeater but cannot be resolved to a known repository asset, the server can enter the discovery/recovery path.
+The saved installation profile determines which optional application/version groups the Downloader and Verifier currently require.
 
 Conceptually:
 
 ```text
-Incoming request
-      │
-      ▼
-Known route?
-      │
-   ┌──┴───┐
-   │      │
-  Yes     No
-   │      │
-   ▼      ▼
-Serve   Is request approved
-        for discovery?
-             │
-          ┌──┴───┐
-          │      │
-         Yes     No
-          │      │
-          ▼      ▼
-      Record    Reject /
-      recovery  ignore
-      state
-```
-
-Not every unknown request should automatically become a downloadable asset.
-
-The recovery system operates only within the project's approved discovery rules.
-
----
-
-# 29. Error.txt as a Recovery Trigger
-
-The file:
-
-```text
-Topaz_Offline_Download_Creator_Error.txt
-```
-
-acts as an operational bridge between runtime serving and later Creator recovery.
-
-Conceptually:
-
-```text
-Repeater sees unresolved approved request
-             │
-             ▼
-         Error.txt
-             │
-             ▼
-      Creator rerun
-             │
-             ▼
-      Recovery analysis
-             │
-             ▼
-   Asset retrieval / validation
-```
-
-This keeps runtime serving from silently mutating the repository while the application is active.
-
-Instead, unresolved requests are captured and processed through a controlled recovery step.
-
----
-
-# 30. Recovery Architecture
-
-The recovery system attempts to convert an observed request into a validated repository asset.
-
-The full path is closer to:
-
-```text
-Observed request
-      │
-      ▼
-Normalize / classify
-      │
-      ▼
-Determine candidate source
-      │
-      ▼
-Prefer trusted HTTPS source where applicable
-      │
-      ▼
-Download candidate
-      │
-      ▼
-Measure file size
-      │
-      ▼
-Calculate SHA-256
-      │
-      ▼
-Record provenance
-      │
-      ▼
-Write discovered state
-      │
-      ▼
-Write server-visible state
-      │
-      ▼
-Reconcile both manifests
-      │
-      ▼
-Mark recovery fixed only when consistent
-```
-
-Recovery is therefore both a file operation and a state-management operation.
-
----
-
-# 31. Recovery Atomicity and Consistency
-
-A recovery is not complete if only part of the required state was written.
-
-For example:
-
-```text
-Discovered Assets updated
-        +
-Server Assets not updated
-        =
-Incomplete recovery state
-```
-
-Likewise:
-
-```text
-File recovered
-        +
-Manifest state inconsistent
-        =
-Not fully fixed
-```
-
-The architecture therefore requires recovery logic to reconcile the relevant state before an unresolved report is considered fixed.
-
-This prevents a later Verifier run from discovering that a recovered asset exists in one manifest but not the other.
-
----
-
-# 32. Reconciliation
-
-Reconciliation ensures that the repository's related records agree after migration, recovery, or regeneration.
-
-Conceptually:
-
-```text
-Existing Server Assets
+Full preserved inventory
         │
-        ├────────────┐
-        │            │
-        ▼            ▼
-Current generated   Discovered Assets
-inventory            state
-        │            │
-        └──────┬─────┘
-               ▼
-          Reconciliation
-               │
-               ▼
-       Consistent manifest set
+        ▼
+Validate complete inventory
+        │
+        ▼
+Load installation selection
+        │
+        ▼
+Derive active requirements
+        │
+        ├──► Downloader
+        │
+        └──► Verifier
 ```
 
-Reconciliation is especially important across Creator reruns because generated data and recovered runtime data can originate at different times.
+This allows a smaller active installation without redefining the preserved inventory.
 
 ---
 
-# 33. Creator Reruns and Migration
+# 7. Selection Is Not a Trust Bypass
 
-A Creator rerun should preserve valid recovered state while generating the current release's files.
-
-The high-level goal is:
+The installation profile changes:
 
 ```text
-Previous valid runtime discoveries
-             +
-Current Creator inventory
-             =
-Current consistent project state
+which optional assets are required
 ```
 
-A Creator update should not casually discard previously recovered assets merely because they were not part of the original embedded inventory.
-
-Likewise, old records should not be trusted without validating their relationship to current repository data.
-
-Migration and reconciliation logic exists to bridge these states.
-
----
-
-# 34. Provenance
-
-Provenance describes where an asset came from and how it became trusted.
-
-Useful provenance information can include:
+It does not change:
 
 ```text
-Original observed URL
-Recovered URL
-HTTP alias
-HTTPS source
-File size
-SHA-256
-Discovery origin
-Recovery time/state
+how those assets are validated
 ```
 
-This is particularly important for assets that were not present in the original authoritative inventory.
+Selected files remain subject to the same applicable:
 
-For an authoritative asset, trust may be anchored by a known expected SHA-256.
+- path rules;
+- expected size;
+- authoritative SHA-256;
+- manifest relationships;
+- recovery rules;
+- final verification.
 
-For a discovered asset, provenance and measured integrity become part of the evidence supporting later reuse.
+Dynamic recovery/discovery state remains mandatory project state.
 
 ---
 
-# 35. ZIP Validation
+# 8. Repository Architecture
 
-Some resources are ZIP archives.
+The physical repository contains resources such as:
 
-Where an authoritative SHA-256 is available, cryptographic verification is the primary integrity authority.
+- model files;
+- archives;
+- configuration resources;
+- XML/text resources;
+- supplemental packages;
+- embedded support files;
+- recovered resources.
 
-ZIP-content validation is most useful when no authoritative hash exists.
+The physical file alone is not the complete project state.
+
+Useful repository identity can include:
+
+```text
+logical route
+hostname
+URL path
+local path
+application/version association
+expected size
+expected SHA-256
+source relationship
+provenance
+manifest relationship
+```
+
+The repository and its metadata together form the offline environment.
+
+---
+
+# 9. Logical Assets vs. Physical Files
+
+The project distinguishes logical resource identity from physical storage.
+
+Multiple approved logical requests can map to one physical object:
+
+```text
+logical route A ─┐
+                 ├──► physical file X
+logical route B ─┘
+```
+
+This means:
+
+```text
+logical inventory count
+      ≠
+unique physical-file count
+```
+
+The reverse also matters:
+
+```text
+same filename
+      ≠
+same asset
+```
+
+Deduplication requires a trusted relationship, not superficial similarity.
+
+---
+
+# 10. Manifest Roles
+
+The project uses several related forms of persistent metadata.
 
 Conceptually:
 
 ```text
-Authoritative SHA-256 available?
-           │
-       ┌───┴───┐
-       │       │
-      Yes      No
-       │       │
-       ▼       ▼
-Use hash     Supplemental
-as primary   ZIP structure/content
-authority    validation may apply
+                  Manifest Index
+                       │
+          ┌────────────┼────────────┐
+          │            │            │
+          ▼            ▼            ▼
+   Frozen/Known   Server Assets   Dynamic State
+    Inventory          │          / Discovery
+          │            │            │
+          └────────────┼────────────┘
+                       ▼
+               Physical Repository
 ```
 
-This avoids redundant archive scanning when stronger authoritative integrity information already exists.
+The exact manifest formats and filenames are documented on **[Manifests & Asset Inventory](Manifests-and-Asset-Inventory)**.
 
 ---
 
-# 36. Reporting Architecture
+# 11. Manifest Index
 
-The project generates reports so that integrity and recovery state can be reviewed separately from console output.
+The Manifest Index acts as an integrity-aware anchor for the manifest set.
 
-Reports may describe:
-
-- missing files;
-- found files;
-- fixed files;
-- repair state;
-- SHA-256 repair candidates;
-- recovery results;
-- manifest state;
-- error/discovery state.
-
-The exact report names and formats are documented on the relevant component pages.
-
-The important architectural principle is that reporting is not the same as state mutation.
-
-A report can describe:
+The trust relationship is conceptually:
 
 ```text
-what is wrong
+Manifest Index
+      ↓
+expected manifest identity
+      ↓
+validate exact manifest bytes
+      ↓
+parse those same bytes
+      ↓
+validate relationships
+      ↓
+use records
 ```
 
-without silently changing:
+The important invariant is:
 
 ```text
-what is trusted
+bytes validated
+      =
+bytes consumed
+```
+
+This avoids trusting a different manifest that replaced the checked pathname after validation.
+
+---
+
+# 12. Server Assets
+
+Server Assets describes server-visible resource relationships.
+
+It helps answer:
+
+> Which local resource corresponds to this approved incoming request?
+
+Records can associate:
+
+- request identity;
+- host/path;
+- local path;
+- size;
+- SHA-256;
+- aliases;
+- source/provenance information.
+
+Physical presence alone does not create route authority.
+
+---
+
+# 13. Discovered Inventory and Discovered Assets
+
+Runtime recovery can produce persistent state outside the original frozen inventory.
+
+The project distinguishes discovered model/package inventory from discovered support/static assets where appropriate.
+
+This separation allows the repository to learn new requirements without rewriting the original frozen reference inventory as though the discovery had always been known.
+
+The general rule is:
+
+```text
+observed
+   ≠
+trusted
+```
+
+Discovery enters the recovery workflow before becoming reconciled project state.
+
+---
+
+# 14. Why Recovery State Is Separate
+
+An unknown application request can represent:
+
+- a legitimate new model;
+- a new package;
+- a support resource;
+- a legacy alias;
+- an unsupported request;
+- an unrelated request that should never become inventory.
+
+Therefore the Repeater does not use this architecture:
+
+```text
+unknown request
+      ↓
+download immediately
+      ↓
+trust automatically
+```
+
+Instead:
+
+```text
+unknown approved request
+      ↓
+record unresolved evidence
+      ↓
+Creator recovery
+      ↓
+source/integrity analysis
+      ↓
+persistent state update
+      ↓
+reconciliation
+      ↓
+Verifier
 ```
 
 ---
 
-# 37. Self-Test Architecture
+# 15. Download Architecture
 
-The Creator includes self-test behavior that validates critical parts of the generated project.
+The Downloader is validation-oriented rather than a simple URL-to-file copier.
 
-The self-test can exercise behavior such as:
-
-- expected acceptance;
-- expected rejection;
-- generated tool validity;
-- local routes;
-- HTTPS behavior;
-- Downloader behavior;
-- Verifier behavior;
-- manifest/database integrity.
-
-A good self-test should validate both:
+A normal known-asset flow is:
 
 ```text
-things that should succeed
+active inventory record
+        ↓
+resolve managed destination
+        ↓
+existing file?
+   ┌────┴────┐
+  yes        no
+   │          │
+validate    acquire candidate
+   │          │
+   └────┬─────┘
+        ▼
+required integrity checks
+        ↓
+accept / repair / reject
+```
+
+A network success is only one event inside this process.
+
+---
+
+# 16. Existing Files
+
+Existing repository files are reused when they satisfy current requirements.
+
+Where authoritative SHA-256 exists:
+
+```text
+existing file
+      ↓
+size check
+      ↓
+SHA-256 check
+      ↓
+match?
+ ┌────┴────┐
+ yes       no
+  │         │
+ keep     repair
+```
+
+This allows a large repository to survive Creator reruns without needless redownloading.
+
+---
+
+# 17. Download Candidates and Promotion
+
+A transfer is not intended to become the final repository object merely because the backend exits successfully.
+
+Conceptually:
+
+```text
+acquire candidate
+      ↓
+validate candidate
+      ↓
+confirm managed object identity
+      ↓
+promote
+      ↓
+validate installed state
+```
+
+This separates acquisition from final installation.
+
+---
+
+# 18. Filesystem Identity Is a Trust Boundary
+
+Later engineering work established that content integrity alone is not enough.
+
+The project must also know that the object being modified is still the object it intended to manage.
+
+Therefore:
+
+```text
+pathname checked earlier
+      ≠
+same filesystem object guaranteed later
+```
+
+The Downloader uses protections appropriate to its write paths, including:
+
+- safe managed-parent validation;
+- symbolic-link/junction/reparse checks;
+- exclusive staging where required;
+- descriptor-bound transfer writing;
+- hard-link restrictions where exclusive ownership is required;
+- source identity checks around promotion;
+- guarded cleanup/deletion.
+
+For deeper detail, see **[Downloader](Downloader)** and **[Integrity & Trust Model](Integrity-and-Trust-Model)**.
+
+---
+
+# 19. Descriptor-Bound Transfer Model
+
+For ordinary managed downloads, the architecture prefers:
+
+```text
+Downloader opens intended partial
+        ↓
+holds descriptor
+        ↓
+curl/wget writes through that descriptor
+        ↓
+Downloader validates resulting object
+```
+
+rather than giving the transfer backend unrestricted authority to reopen the destination pathname.
+
+This reduces the window in which pathname substitution could redirect active transfer writes.
+
+---
+
+# 20. Partial Downloads
+
+A partial file is candidate state, not trusted repository state.
+
+```text
+partial exists
+      ≠
+safe to resume
+```
+
+Resume decisions can depend on:
+
+- expected final size;
+- expected hash availability;
+- retained-byte state;
+- source/provenance compatibility;
+- remote object identity where available;
+- current filesystem identity.
+
+If retained bytes cannot be reused safely, restarting is preferred over producing an ambiguous final file.
+
+---
+
+# 21. Transfer Bounds
+
+Known expected size is also used as a write-safety boundary.
+
+Conceptually:
+
+```text
+expected final size
+-
+accepted existing partial bytes
+=
+remaining transfer budget
+```
+
+A response that attempts to exceed the allowed acquisition boundary is stopped rather than allowed to grow indefinitely and rejected only afterward.
+
+Unknown-size acquisitions use a separate project-defined upper bound.
+
+---
+
+# 22. Repair Architecture
+
+Repair replaces missing or invalid expected state with validated replacement state.
+
+```text
+known asset
+      ↓
+missing / invalid
+      ↓
+acquire replacement candidate
+      ↓
+validate
+      ↓
+controlled promotion
+      ↓
+Verifier
+```
+
+Repair does not mean merely:
+
+```text
+downloaded another file
+```
+
+It means restoring the expected repository state.
+
+---
+
+# 23. Independent Verification
+
+The Verifier exists because Downloader success is not the final authority.
+
+Its high-level flow is:
+
+```text
+load trusted manifest state
+        ↓
+derive active selected requirements
+        ↓
+enumerate expected physical files
+        ↓
+check paths / existence
+        ↓
+check size
+        ↓
+check SHA-256 where required
+        ↓
+check cross-manifest relationships
+        ↓
+report final repository state
+```
+
+This creates a deliberate boundary between:
+
+```text
+Downloader says operation succeeded
 ```
 
 and:
 
 ```text
-things that should be rejected
+repository independently verifies
 ```
-
-For this reason, an expected rejection can itself be a successful test result.
-
-Example:
-
-```text
-Bad test file
-      │
-      ▼
-Integrity check
-      │
-      ▼
-REJECTED
-      │
-      ▼
-Self-test PASS
-```
-
-The rejection is successful because the system refused an intentionally invalid input.
 
 ---
 
-# 38. Platform Architecture
+# 24. Serving Architecture
 
-The project supports:
+The Server Repeater is the application-facing runtime.
 
-- Windows;
-- Linux;
-- macOS.
+Its normal flow is:
 
-The core Python logic is shared, while platform helpers handle operating-system-specific tasks such as:
+```text
+incoming request
+      ↓
+identify connection / host / path
+      ↓
+match approved route
+      ↓
+resolve local asset
+   ┌──┴────┐
+ found   unresolved
+   │         │
+ serve     discovery/error path
+```
+
+The Repeater serves repository bytes; it is not responsible for silently redefining repository trust.
+
+---
+
+# 25. Local Name Resolution
+
+For supported requests to reach the Repeater:
+
+```text
+Topaz application
+      ↓
+hosts / local DNS resolution
+      ↓
+local or LAN server address
+      ↓
+Repeater
+```
+
+Name resolution and certificate trust are separate requirements.
+
+For HTTPS:
+
+```text
+hostname resolves locally
+        +
+Root CA trusted
+        +
+current server certificate
+        =
+local TLS connection possible
+```
+
+---
+
+# 26. Route Identity
+
+A route is richer than a filename.
+
+Useful request identity includes:
+
+```text
+hostname
++
+path
++
+local protocol policy
++
+asset mapping
+```
+
+Two requests with identical path text can still refer to different logical resources when their host context differs.
+
+The Repeater therefore uses explicit route ownership rather than exposing everything stored beneath the repository root.
+
+---
+
+# 27. Local Protocol Policy
+
+Ordinary exact known model routes can be protocol-neutral locally where the generated route map permits that behavior.
+
+That means an approved known model host/path can be served over local HTTP or HTTPS when the route definition allows it.
+
+At the same time, designated probe/support routes can remain explicitly HTTPS-only.
+
+Therefore:
+
+```text
+ordinary known model route
+      ≠
+special HTTPS-only route
+```
+
+The generated route map determines local serving policy.
+
+---
+
+# 28. Local Serving vs. Upstream Retrieval
+
+Local protocol compatibility and upstream acquisition policy are intentionally separate.
+
+For example:
+
+```text
+application-facing route
+      ↓
+local compatibility behavior
+```
+
+does not imply:
+
+```text
+Downloader may retrieve from any equivalent-looking source
+```
+
+The Downloader applies its own source/protocol/provenance policy when obtaining bytes.
+
+This distinction allows the server to reproduce expected application behavior without weakening acquisition trust.
+
+---
+
+# 29. Request Route vs. Retrieval Source
+
+The application's request URL and the URL used to obtain the physical file can differ.
+
+Conceptually:
+
+```text
+application-facing request
+        ↓
+known resource relationship
+        ↓
+approved retrieval source
+        ↓
+physical bytes
+        ↓
+local serving relationship preserved
+```
+
+This is particularly important when the usable acquisition URL differs from the application-facing URL.
+
+The architecture records the relationship instead of pretending the two identities are always identical.
+
+---
+
+# 30. HTTPS Architecture
+
+The current TLS design uses a local Root CA and a separate CA-signed server certificate.
+
+```text
+Topaz Offline Root CA
+        ↓ signs
+short-lived server certificate
+        ↓
+Repeater HTTPS
+```
+
+The Root CA is the local trust anchor.
+
+The server certificate is the rotating TLS leaf used by the Repeater.
+
+---
+
+# 31. Certificate Lifetimes
+
+The current design intentionally keeps both pieces short-lived:
+
+```text
+Root CA:
+up to approximately 4 hours
+```
+
+```text
+Server certificate:
+approximately 30 minutes
+```
+
+When the Root CA changes, clients that need HTTPS access must trust the new public Root CA.
+
+The Root CA private key remains server-side.
+
+The rotating server leaf is not installed as a trusted root.
+
+---
+
+# 32. SNI and Connection Identity
+
+Multiple Topaz hostnames can share one HTTPS listener.
+
+The requested TLS hostname is associated with the active SSL connection.
+
+Conceptually:
+
+```text
+SSLSocket A ↔ Host A
+SSLSocket B ↔ Host B
+```
+
+Connection-local SNI state prevents one concurrent connection from inheriting another connection's hostname context.
+
+---
+
+# 33. Runtime Unknown-Request Detection
+
+When an approved request cannot be resolved:
+
+```text
+incoming request
+      ↓
+known route?
+   ┌──┴───┐
+  yes     no
+   │       │
+ serve   approved for discovery?
+             ┌──┴───┐
+            yes     no
+             │       │
+          record   deny/ignore
+```
+
+Unknown requests do not automatically become server routes.
+
+---
+
+# 34. Error.txt as the Runtime Bridge
+
+The main runtime recovery bridge is:
+
+```text
+Topaz_Offline_Download_Creator_Error.txt
+```
+
+Conceptually:
+
+```text
+Repeater observes unresolved approved request
+        ↓
+Error.txt
+        ↓
+Creator rerun
+        ↓
+recovery analysis
+```
+
+This keeps the live Repeater from becoming a general-purpose downloader that mutates trusted state while serving the application.
+
+---
+
+# 35. Recovery Architecture
+
+A recovered resource moves through several states:
+
+```text
+observed request
+      ↓
+normalize / classify
+      ↓
+determine acceptable source
+      ↓
+acquire candidate
+      ↓
+measure / validate bytes
+      ↓
+record provenance
+      ↓
+update discovered state
+      ↓
+update server-visible state where required
+      ↓
+reconcile
+      ↓
+Verifier
+      ↓
+complete
+```
+
+Recovery is both a physical-file operation and a persistent-state operation.
+
+---
+
+# 36. Recovery Is Not One Atomic Filesystem Write
+
+Recovery can touch several related pieces of state:
+
+```text
+physical file
+Discovered Inventory / Assets
+Server Assets
+Manifest Index
+Error.txt/report state
+```
+
+One write can succeed while another fails.
+
+Therefore:
+
+```text
+file recovered
+      ≠
+recovery complete
+```
+
+The Creator must be able to inspect surviving state on a later run and reconcile what remains.
+
+---
+
+# 37. Found vs. Fixed
+
+The architecture preserves a strong distinction:
+
+```text
+Found
+≠
+Fixed
+```
+
+A resource may be found when a source or physical candidate is located.
+
+It is fixed only when the required repository state has been corrected coherently.
+
+This prevents a partial recovery commit from being reported as complete.
+
+---
+
+# 38. Reconciliation
+
+Reconciliation merges current generated state with valid preserved runtime state.
+
+Conceptually:
+
+```text
+current frozen/generated inventory
+             +
+valid prior discovered state
+             +
+current physical repository
+             ↓
+       reconciliation
+             ↓
+consistent current project state
+```
+
+A Creator rerun should preserve valid learned state while rejecting or repairing stale relationships.
+
+---
+
+# 39. Provenance
+
+Recovered assets can retain evidence such as:
+
+```text
+original request
+actual retrieval source
+hostname/path
+local alias
+measured size
+measured SHA-256
+recovery classification
+```
+
+A measured SHA-256 is valuable exact-byte evidence for the recovered object.
+
+It should not be mislabeled as a preexisting authoritative publisher hash unless it actually was one.
+
+---
+
+# 40. ZIP Validation
+
+Where authoritative SHA-256 exists:
+
+```text
+SHA-256
+=
+primary byte-identity authority
+```
+
+Deep ZIP validation is most useful when authoritative hash evidence is absent.
+
+Then supplemental checks can include:
+
+- archive readability;
+- central-directory structure;
+- CRC/content validation.
+
+This avoids repeated expensive archive scans when a stronger authoritative digest already proves the expected byte sequence.
+
+---
+
+# 41. Reporting Is Separate From Mutation
+
+Reports can describe:
+
+- missing state;
+- repair requirements;
+- recovery results;
+- found/fixed counts;
+- SHA-256 failures;
+- unresolved requests.
+
+A report answers:
+
+```text
+what happened?
+```
+
+It does not automatically answer:
+
+```text
+what should now be trusted?
+```
+
+Trusted-state mutation remains controlled by the appropriate project component.
+
+---
+
+# 42. Platform Architecture
+
+The shared Python core is combined with OS-specific helpers.
+
+```text
+Shared generated Python
+        │
+        ├── Windows integration
+        ├── Linux integration
+        └── macOS integration
+```
+
+Platform-specific work includes:
 
 - launching;
-- certificate installation;
+- hosts/network setup;
+- certificate trust installation;
 - certificate removal;
-- privilege elevation;
-- hosts/network configuration;
-- path handling.
+- elevation;
+- filesystem semantics.
+
+Repository trust rules should remain conceptually consistent even when the platform mechanisms differ.
+
+---
+
+# 43. Least Privilege
+
+The architecture avoids running the whole environment elevated merely because a narrow setup operation needs administrative access.
 
 Conceptually:
 
 ```text
-Shared Python core
-      │
-      ├── Windows helper
-      ├── Linux helper
-      └── macOS helper
+normal user runtime
+       ↓
+consent for system operation
+       ↓
+temporary elevation
+       ↓
+trust-store / hosts change
+       ↓
+return to normal runtime
 ```
 
-This allows repository semantics to remain consistent while OS-specific administration is handled separately.
+The Repeater should operate as an ordinary user where practical.
 
 ---
 
-# 39. Privilege Separation
+# 44. Self-Test Architecture
 
-The architecture avoids running the entire server with elevated privileges when elevation is only needed for a narrow administrative task.
+The Creator's regression self-test exercises both accepted and rejected behavior.
 
-For example, on Linux:
+High-level categories include:
 
 ```text
-Normal user
-    │
-    ├── runs Creator
-    ├── runs Downloader
-    ├── runs Verifier
-    └── runs Repeater
-             │
-             └── requests sudo only when
-                 system trust-store work is required
+Manifest / Database
+Route Ownership
+HTTP / Range Behavior
+Recovery
+Embedded Assets
+Server Assets
+Generated Programs
+Certificate Code
+Determinism
 ```
 
-The same principle applies conceptually on other platforms.
+An intentionally invalid test being rejected can be a successful test result.
 
-Administrative access should be scoped to the operation that requires it.
+For details, see **[Testing & Self-Test](Testing-and-Self-Test)**.
 
 ---
 
-# 40. Certificate Lifecycle
+# 45. Trust Boundaries
 
-The project-generated TLS certificate has a controlled lifecycle.
+The architecture contains several independent trust boundaries.
 
-Conceptually:
+## Network
 
 ```text
-Server start
-    │
-    ▼
-Check certificate state
-    │
-    ├── current ──► use existing certificate
-    │
-    └── missing / stale
-              │
-              ▼
-         generate replacement
-              │
-              ▼
-         offer installation
+remote response
+≠
+trusted asset
 ```
 
-The certificate is generated for local serving and is not intended to behave as a permanent public certificate.
-
-Certificate details are covered on **[Certificates & Local HTTPS](Certificates-and-Local-HTTPS)**.
-
----
-
-# 41. Trust Boundaries
-
-The architecture contains several distinct trust boundaries.
-
-## Network transfer boundary
+## Existing file
 
 ```text
-Remote response
-      ≠
-Trusted asset
+file exists
+≠
+trusted asset
 ```
 
-The content must pass the required validation.
-
----
-
-## Existing-file boundary
+## Filesystem object
 
 ```text
-File already on disk
-      ≠
-Trusted asset
+safe pathname checked earlier
+≠
+same object guaranteed later
 ```
 
-Existing files still require integrity validation when authoritative metadata exists.
-
----
-
-## Discovery boundary
+## Discovery
 
 ```text
-Application requested URL
-      ≠
-Trusted asset
+application requested it
+≠
+approved trusted inventory
 ```
 
-Observation alone is not enough.
-
----
-
-## Recovery boundary
+## Recovery
 
 ```text
-Recovery download succeeded
-      ≠
-Recovery fully committed
+download completed
+≠
+recovery fully committed
 ```
 
-Manifest and repository state must remain consistent.
-
----
-
-## Manifest boundary
+## Manifest
 
 ```text
-JSON parses successfully
-      ≠
-Manifest is trusted
+JSON parses
+≠
+manifest is trusted
 ```
 
-The manifest must match the expected generated/integrity state.
+## Serving
+
+```text
+physical file exists
+≠
+authorized route exists
+```
+
+These boundaries are intentionally separate.
 
 ---
 
-# 42. Failure Containment
+# 46. Failure Containment
 
-The architecture tries to keep failures local rather than allowing one bad state to silently contaminate the entire repository.
+The system tries to make failures visible rather than silently broadening trust.
 
 Examples:
 
 ```text
-Bad download
-    → reject/repair file
+bad candidate
+→ reject / repair
 
-Unknown request
-    → record recovery state
+unsafe filesystem state
+→ refuse mutation
 
-Manifest inconsistency
-    → Verifier failure
+unknown approved request
+→ record unresolved state
 
-Certificate problem
-    → HTTPS setup failure
+manifest inconsistency
+→ fail validation
 
-Missing route
-    → unresolved request instead of arbitrary file serving
+certificate problem
+→ fail HTTPS setup
+
+unowned route
+→ deny instead of serving arbitrary file
 ```
 
-This makes failures visible and recoverable.
+Visible unresolved state is preferable to false success.
 
 ---
 
-# 43. Typical Known-Asset Request Flow
-
-A normal known asset request looks like:
+# 47. Typical Known-Asset Request
 
 ```text
 Topaz application
-      │
-      ▼
-Requests:
-https://models.topazlabs.com/path/model.tz
-      │
-      ▼
-Local name resolution
-      │
-      ▼
-Repeater receives TLS request
-      │
-      ▼
-SNI / host identified
-      │
-      ▼
-Path matched to Server Assets
-      │
-      ▼
-Local repository path resolved
-      │
-      ▼
-File returned to application
+      ↓
+local name resolution
+      ↓
+Repeater
+      ↓
+host/path route lookup
+      ↓
+known local mapping
+      ↓
+physical repository file
+      ↓
+response to application
 ```
 
-No upstream download is required if the repository already contains the validated asset.
+No upstream model download is required when the validated local resource already exists.
 
 ---
 
-# 44. Typical Missing-Asset Flow
-
-A missing asset request looks more like:
+# 48. Typical Missing-Asset Flow
 
 ```text
-Topaz application
-      │
-      ▼
-Requests unknown approved resource
-      │
-      ▼
-Repeater cannot resolve local asset
-      │
-      ▼
-Record Error.txt / discovery state
-      │
-      ▼
+application requests approved unknown resource
+        ↓
+Repeater cannot resolve it
+        ↓
+Error.txt / discovery evidence recorded
+        ↓
 Creator rerun with Internet available
-      │
-      ▼
-Recovery logic evaluates source
-      │
-      ▼
-Asset downloaded
-      │
-      ▼
-Integrity measured/validated
-      │
-      ▼
-Discovered + server state reconciled
-      │
-      ▼
-Verifier confirms consistency
-      │
-      ▼
-Repeater restarted
-      │
-      ▼
-Application request now resolves locally
+        ↓
+acceptable retrieval source determined
+        ↓
+candidate recovered
+        ↓
+integrity/provenance established
+        ↓
+persistent state reconciled
+        ↓
+Verifier
+        ↓
+Repeater restart
+        ↓
+application retest
 ```
 
 ---
 
-# 45. Typical Damaged-File Flow
-
-A damaged known file looks like:
+# 49. Typical Damaged-File Flow
 
 ```text
-Expected file exists
-      │
-      ▼
-Integrity check
-      │
-      ▼
-SHA-256 mismatch
-      │
-      ▼
-File rejected as authoritative asset
-      │
-      ▼
-Repair download
-      │
-      ▼
-Replacement validated
-      │
-      ▼
-Verifier confirms repository
+expected file exists
+      ↓
+integrity check fails
+      ↓
+repair required
+      ↓
+replacement candidate acquired
+      ↓
+replacement validated/promoted
+      ↓
+Verifier
 ```
 
-The system should not keep serving a file as trusted merely because the filename is correct.
+The filename remaining present is not sufficient reason to continue treating damaged bytes as valid.
 
 ---
 
-# 46. Typical Project Update Flow
-
-When the Creator is updated:
+# 50. Typical Selection Change
 
 ```text
-Existing repository
-      │
-      ▼
-New Creator release
-      │
-      ▼
-Generate current tools/manifests
-      │
-      ▼
-Migrate/reconcile preserved state
-      │
-      ▼
-Run Downloader
-      │
-      ▼
-Acquire new/changed assets
-      │
-      ▼
-Run Verifier
-      │
-      ▼
-Start new Repeater
-      │
-      ▼
-Retest applications
+existing verified repository
+        ↓
+rerun Creator
+        ↓
+change installation profile
+        ↓
+derive new active requirements
+        ↓
+run Downloader
+        ↓
+run Verifier
+        ↓
+restart/retest Repeater
 ```
 
-This allows the repository to evolve without requiring a complete rebuild from scratch every time.
+Removing a group from the active selection does not inherently require deleting already preserved physical files.
 
 ---
 
-# 47. What the Architecture Intentionally Avoids
-
-The project is designed to avoid several unsafe simplifications.
-
-It does not intentionally rely on:
+# 51. Typical Project Upgrade
 
 ```text
-"file exists, therefore valid"
+verified existing repository
+        ↓
+new Creator release
+        ↓
+generate current package
+        ↓
+migrate/reconcile preserved state
+        ↓
+apply current installation selection
+        ↓
+run Downloader
+        ↓
+run Verifier
+        ↓
+start current Repeater
+        ↓
+retest applications
 ```
 
-It does not intentionally treat:
-
-```text
-"HTTP 200, therefore trusted"
-```
-
-It does not intentionally treat:
-
-```text
-"application asked for it, therefore approved"
-```
-
-It does not intentionally treat:
-
-```text
-"one manifest was updated, therefore recovery is complete"
-```
-
-And it does not intentionally assume:
-
-```text
-"Downloader passed, therefore independent verification is unnecessary"
-```
-
-These distinctions are fundamental to the system's design.
+This allows the repository to evolve without rebuilding everything from zero on every Creator update.
 
 ---
 
-# 48. Component Responsibility Summary
+# 52. What the Architecture Intentionally Avoids
 
-| Component | Primary Responsibility | Should Not Be Relied On Alone For |
+The project does not intentionally rely on these shortcuts:
+
+```text
+file exists
+therefore valid
+```
+
+```text
+HTTP 200
+therefore trusted
+```
+
+```text
+same filename
+therefore same asset
+```
+
+```text
+application requested it
+therefore trusted
+```
+
+```text
+one recovery write succeeded
+therefore recovery is complete
+```
+
+```text
+Downloader succeeded
+therefore independent verification is unnecessary
+```
+
+```text
+path was checked once
+therefore later mutation must still target the same object
+```
+
+These distinctions are central to the current design.
+
+---
+
+# 53. Component Responsibility Summary
+
+| Component / State | Primary responsibility | Not sufficient by itself for |
 | --- | --- | --- |
-| **Creator** | Generate current project state | Proving all physical repository files are valid |
-| **Downloader** | Acquire and repair assets | Independent final repository verification |
-| **Verifier** | Validate repository and manifest consistency | Serving application requests |
-| **Server Repeater** | Serve local assets and detect unknown requests | Establishing trust for arbitrary recovered content |
-| **Server Assets** | Describe server-visible known assets | Recording every unvalidated runtime observation |
-| **Discovered Assets** | Preserve recovered/discovered state | Automatically granting authoritative trust |
-| **Error.txt** | Record unresolved recovery work | Acting as a trusted manifest by itself |
+| **Creator** | Generate and reconcile current project state | Proving every physical repository file is valid |
+| **Install Selection** | Define active optional requirements | Changing asset-integrity standards |
+| **Downloader** | Acquire, repair, stage, and install assets | Independent final verification |
+| **Verifier** | Validate selected repository and manifest consistency | Serving application requests |
+| **Repeater** | Serve approved routes and observe unresolved requests | Trusting arbitrary discovered content |
+| **Manifest Index** | Anchor expected manifest integrity | Proving physical files are present |
+| **Server Assets** | Describe server-visible resource relationships | Automatically trusting every observation |
+| **Discovered State** | Preserve validated learned/recovered state | Replacing frozen inventory authority automatically |
+| **Error.txt** | Record unresolved operational recovery work | Acting as a trusted manifest |
+| **Certificate System** | Establish local TLS trust/identity | Proving repository byte integrity |
 
 ---
 
-# 49. Architecture In One Diagram
-
-The complete high-level system can be summarized as:
+# 54. Architecture in One Diagram
 
 ```text
-                               ┌──────────────────────┐
-                               │     Creator Source   │
-                               └──────────┬───────────┘
-                                          │
-                                          ▼
-                              ┌────────────────────────┐
-                              │ Generated Project State│
-                              └──────────┬─────────────┘
-                                         │
-                  ┌──────────────────────┼──────────────────────┐
-                  │                      │                      │
-                  ▼                      ▼                      ▼
-         ┌────────────────┐    ┌──────────────────┐   ┌──────────────────┐
-         │   Downloader   │    │     Verifier     │   │ Server Repeater  │
-         └───────┬────────┘    └────────┬─────────┘   └────────┬─────────┘
-                 │                      │                      │
-                 ▼                      ▼                      │
-         ┌────────────────────────────────────────────┐       │
-         │            Offline Repository              │◄──────┘
-         └───────────────────┬────────────────────────┘
+                           Creator
+                              │
+          ┌───────────────────┼────────────────────┐
+          │                   │                    │
+          ▼                   ▼                    ▼
+   Full Inventory      Install Selection      Platform/TLS
+          │                   │                    │
+          └──────────┬────────┘                    │
+                     ▼                             │
+             Active Requirements                   │
+                     │                             │
+             ┌───────┴────────┐                    │
+             │                │                    │
+             ▼                ▼                    ▼
+        Downloader         Verifier            Repeater
+             │                │                    │
+             ▼                │                    │
+       ┌───────────────────────────────────────────────┐
+       │              Physical Repository              │
+       └──────────────────────┬────────────────────────┘
+                              │
+                              ▼
+                   Manifest / Inventory State
+                              │
+                  ┌───────────┴───────────┐
+                  │                       │
+                  ▼                       ▼
+             Known State          Discovered State
+                  │                       │
+                  └──────────┬────────────┘
+                             ▼
+                       Reconciliation
                              │
                              ▼
-                  ┌────────────────────────┐
-                  │ Manifest / Inventory   │
-                  └───────────┬────────────┘
-                              │
-                    ┌─────────┴─────────┐
-                    │                   │
-                    ▼                   ▼
-             ┌──────────────┐    ┌────────────────┐
-             │Server Assets │    │Discovered Assets│
-             └──────┬───────┘    └────────┬───────┘
-                    │                     │
-                    │                     ▼
-                    │             ┌────────────────┐
-                    │             │ Recovery Logic │
-                    │             └────────┬───────┘
-                    │                      │
-                    └──────────────┬───────┘
-                                   ▼
-                           ┌───────────────┐
-                           │Reconciliation │
-                           └───────┬───────┘
-                                   │
-                                   ▼
-                          Consistent repository
-                                   │
-                                   ▼
-                         Verified local serving
+                    Consistent repository
+                             │
+                 ┌───────────┴───────────┐
+                 ▼                       ▼
+             Verifier PASS          Local Serving
 ```
 
 ---
 
-# 50. Where to Go Next
+# 55. Where to Go Next
 
-The next page documents application and version compatibility:
+The next page documents the application/version inventory represented by the current project:
 
 **[4. Supported Applications & Versions](Supported-Applications-and-Versions)**
 
-For deeper detail about individual architectural areas:
+For deeper detail:
 
 - **[Offline Download Creator](Offline-Download-Creator)**
 - **[Downloader](Downloader)**
@@ -1739,6 +1469,8 @@ For deeper detail about individual architectural areas:
 - **[Manifests & Asset Inventory](Manifests-and-Asset-Inventory)**
 - **[Dynamic Recovery & Error Discovery](Dynamic-Recovery-and-Error-Discovery)**
 - **[Integrity & Trust Model](Integrity-and-Trust-Model)**
+- **[Testing & Self-Test](Testing-and-Self-Test)**
+- **[Developer / Engineering Notes](Developer-and-Engineering-Notes)**
 
 ---
 
