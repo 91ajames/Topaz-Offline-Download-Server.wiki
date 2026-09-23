@@ -1,2039 +1,1429 @@
 # Directory Structure
 
-> This page documents the file and directory layout used by the **Topaz Offline Download Server**, including the Creator source, generated configuration, manifests, certificates, reports, partial files, and mirrored Topaz resources.
+> This page documents the current generated directory layout used by the **Topaz Offline Download Server**, including the Creator source, `TopazServer` runtime tree, Mirror repository, manifests, generated programs, certificate state, Client-CA helpers, reports, and temporary download state.
 
-The exact layout can evolve between releases, but the roles described here apply to the current **Topaz Offline Download Creator 7.0.3, Build 262** release baseline.
-
----
-
-# 1. Current Release Baseline
-
-```text
-Topaz Offline Download Creator
-Version: 7.0.3
-Build:   262
-```
-
-The project should be treated as a coordinated directory tree rather than a collection of unrelated Python files.
-
-At a high level:
-
-```text
-TopazServer
-│
-├── Creator source
-├── Config
-├── Certs
-├── mirrored Topaz host/resource trees
-├── reports / recovery state
-└── generated launch helpers
-```
-
-The exact filenames and subdirectories can vary by release and platform.
+For setup instructions, see **[Installation & Quick Start](Installation-and-Quick-Start)**.
 
 ---
 
-# 2. Recommended Server Root
-
-Choose one permanent directory to act as the project root.
-
-Example on Windows:
+# 1. Current Implementation
 
 ```text
-C:\TopazServer
+Topaz Offline Download Creator 7.0.3
+Build 262
 ```
 
-Example on Linux:
-
-```text
-/home/user/TopazServer
-```
-
-Example on macOS:
-
-```text
-/Users/user/TopazServer
-```
-
-Throughout this page, the root is represented as:
-
-```text
-<TopazServer>
-```
+The current project should be treated as a coordinated directory tree rather than a loose collection of unrelated files.
 
 ---
 
-# 3. Why a Stable Root Matters
+# 2. Creator Directory vs. TopazServer Directory
 
-The project uses several components that refer to the same repository state:
-
-- Creator;
-- Downloader;
-- Verifier;
-- Repeater;
-- manifests;
-- certificates;
-- reports;
-- local resource paths.
-
-Moving individual subdirectories around independently can create path disagreements.
-
-A stable root helps preserve:
+The current Creator uses two levels:
 
 ```text
-generated configuration
-+
-repository paths
-+
-manifest relationships
-+
-recovery state
-```
-
----
-
-# 4. High-Level Layout
-
-A conceptual installation can look like:
-
-```text
-<TopazServer>\
+<ProjectRoot>/
 │
 ├── Topaz_Offline_Download_Creator-7.0.3(262).py
 │
-├── Config\
-│   ├── Topaz_Offline_Download_Creator_Downloader.py
-│   ├── Topaz_Offline_Download_Creator_SHA256_Verifier.py
-│   ├── Topaz_Offline_Download_Creator_Server_Repeater.py
-│   ├── manifest files
-│   ├── inventory files
-│   ├── reports
-│   ├── generated helpers
-│   └── recovery state
-│
-├── Certs\
-│   ├── generated certificate material
-│   ├── trust-install helpers
-│   └── removal helpers
-│
-├── models.topazlabs.com\
-├── image-models.topazlabs.com\
-├── models-r2.topazlabs.com\
-├── video-models.topazlabs.com\
-├── veai-models.topazlabs.com\
-├── et.topazlabs.com\
-├── api.topaz-labs.net\
-│
-└── additional generated support files
+└── TopazServer/
 ```
 
-This is a conceptual map. The exact generated file locations should always follow the current Creator output.
+`<ProjectRoot>` is the directory containing the Creator source.
 
----
-
-# 5. Root-Level Creator Source
-
-The Creator source normally lives at the project root.
-
-Example:
+The Creator generates and manages its runtime repository beneath:
 
 ```text
-<TopazServer>\
-└── Topaz_Offline_Download_Creator-7.0.3(262).py
+<ProjectRoot>/TopazServer/
 ```
 
-The Creator is the development/build source that generates the rest of the current package.
+Therefore:
 
-It should be preserved with the repository so the generated environment can be recreated later.
-
----
-
-# 6. Why Keep the Creator with the Repository
-
-Keeping the Creator alongside the generated project provides:
-
-- release identity;
-- reproducibility;
-- regeneration capability;
-- migration logic;
-- recovery logic;
-- matching generated-program source.
-
-A repository backup without the Creator loses useful information about how the current state was produced.
+```text
+Creator source directory
+      ≠
+TopazServer runtime directory
+```
 
 ---
 
-# 7. Config Directory
+# 3. Example Locations
 
-The `Config` directory is the main generated configuration and tooling area.
+## Windows
+
+```text
+C:\TopazProject\
+├── Topaz_Offline_Download_Creator-7.0.3(262).py
+└── TopazServer\
+```
+
+## Linux
+
+```text
+/home/user/topaz-project/
+├── Topaz_Offline_Download_Creator-7.0.3(262).py
+└── TopazServer/
+```
+
+## macOS
+
+```text
+/Users/user/topaz-project/
+├── Topaz_Offline_Download_Creator-7.0.3(262).py
+└── TopazServer/
+```
+
+The enclosing project directory can have any sensible name.
+
+The generated child directory is:
+
+```text
+TopazServer
+```
+
+---
+
+# 4. Current High-Level Layout
+
+A current generated installation is organized conceptually as:
+
+```text
+<ProjectRoot>/
+│
+├── Topaz_Offline_Download_Creator-7.0.3(262).py
+│
+└── TopazServer/
+    │
+    ├── Mirror/
+    ├── Config/
+    ├── Manifests/
+    ├── Certs/
+    ├── CA/
+    ├── Client-CA/
+    │
+    ├── Topaz_Offline_Download_Creator_Error.txt
+    │
+    ├── Topaz_Offline_Download_Creator_Install_Cert.*
+    │
+    └── additional generated/runtime state
+```
+
+Some files appear only when their corresponding state exists.
+
+---
+
+# 5. Why the Separation Matters
+
+The structure separates several trust domains:
+
+```text
+Mirror/
+=
+application resource bytes
+```
+
+```text
+Manifests/
+=
+inventory / integrity / selection state
+```
+
+```text
+Config/
+=
+generated executable tools / launchers / reports
+```
+
+```text
+Certs/
+CA/
+Client-CA/
+=
+local HTTPS identity and trust state
+```
+
+```text
+Error.txt
+=
+unresolved runtime recovery evidence
+```
+
+Keeping these roles distinct makes verification and backup behavior easier to reason about.
+
+---
+
+# 6. TopazServer Root
+
+The generated runtime root is:
+
+```text
+<ProjectRoot>/TopazServer/
+```
+
+Generated Downloader, Verifier, and Repeater programs determine their common server root relative to their `Config/` directory.
 
 Conceptually:
 
 ```text
-<TopazServer>\
-└── Config\
+Config/
+   ↓ parent
+TopazServer/
 ```
 
-It contains the programs and metadata used to construct, validate, and serve the repository.
+This is why moving only `Config/` away from the rest of the tree breaks normal path relationships.
 
 ---
 
-# 8. Generated Downloader
+# 7. Mirror Directory
 
-Typical generated file:
+The physical offline resource repository is:
 
 ```text
-Config\
-└── Topaz_Offline_Download_Creator_Downloader.py
+TopazServer/Mirror/
 ```
 
-Purpose:
+This directory contains model files, archives, captured support resources, recovered resources, and other locally served content.
 
-- download known assets;
-- validate existing files;
-- repair damaged files;
-- retry eligible failures;
-- process current inventory.
+The Downloader and recovery system treat this as a managed repository boundary.
+
+---
+
+# 8. Mirror Is Not Organized as Top-Level Host Directories
+
+The current project does **not** require a layout such as:
+
+```text
+TopazServer/
+├── models.topazlabs.com/
+├── video-models.topazlabs.com/
+└── image-models.topazlabs.com/
+```
+
+Instead, physical resources live under:
+
+```text
+TopazServer/Mirror/
+```
+
+Hostname ownership is maintained separately through generated logical route and manifest state.
+
+Therefore:
+
+```text
+hostname identity
+      ≠
+top-level physical directory name
+```
+
+---
+
+# 9. Mirror Path Identity
+
+A logical URL can map to a Mirror-relative path.
+
+Conceptually:
+
+```text
+https://host/path/to/file
+        ↓
+route/inventory relationship
+        ↓
+Mirror/path/to/file
+```
+
+The hostname remains part of the logical request identity even though it is not necessarily encoded into the physical path.
+
+This is one reason the project must not infer asset identity from a filename alone.
+
+---
+
+# 10. Common Mirror Subtrees
+
+Depending on the selected applications and captured state, `Mirror/` can contain paths such as:
+
+```text
+Mirror/
+├── v1/
+├── v2/
+├── v3/
+├── api/
+├── _test/
+└── additional captured resource paths/
+```
+
+Examples include:
+
+```text
+Mirror/v2/app_state/
+Mirror/v2/JSON_SHARPEN/
+Mirror/v3/plutus/
+```
+
+The exact contents are inventory-driven.
+
+Do not create missing subtrees manually simply because they appear in this documentation.
+
+---
+
+# 11. Mirror Is Managed State
+
+The current Downloader and recovery logic protect the Mirror as a controlled filesystem tree.
+
+Path handling rejects or guards conditions such as:
+
+- escape outside `Mirror/`;
+- symbolic links;
+- Windows junctions/reparse points;
+- unsafe parent replacement;
+- hard-linked partials where exclusive ownership is required;
+- unexpected object replacement during mutation.
+
+The path is part of the trust boundary.
+
+---
+
+# 12. Partial Files
+
+An interrupted acquisition can temporarily create state such as:
+
+```text
+filename.part
+```
+
+A `.part` file is not a final repository asset.
+
+It can be retained only when the current Downloader/recovery logic considers it safe for later handling.
+
+Do not manually rename `.part` files into their final destination names.
+
+---
+
+# 13. Partial Checkpoint State
+
+Authenticated recovery resume can also maintain checkpoint/support state associated with a partial transfer.
+
+That state binds resumable bytes to the recovery source/object relationship.
+
+It is internal working state and should not be edited manually.
+
+If the checkpoint cannot be trusted, the recovery system can discard the partial and restart.
+
+---
+
+# 14. Config Directory
+
+Generated runtime programs and launchers live under:
+
+```text
+TopazServer/Config/
+```
+
+This directory contains executable generated state rather than physical model inventory.
+
+---
+
+# 15. Generated Downloader
+
+The portable generated Downloader is:
+
+```text
+TopazServer/Config/
+Topaz_Offline_Download_Creator_Downloader.py
+```
+
+It builds and repairs the selected physical repository under `Mirror/`.
 
 See **[Downloader](Downloader)**.
 
 ---
 
-# 9. Generated SHA-256 Verifier
+# 16. Generated SHA-256 Verifier
 
-Typical generated file:
+The portable generated Verifier is:
 
 ```text
-Config\
-└── Topaz_Offline_Download_Creator_SHA256_Verifier.py
+TopazServer/Config/
+Topaz_Offline_Download_Creator_SHA256_Verifier.py
 ```
 
-Purpose:
-
-- independently verify the repository;
-- check physical files;
-- check SHA-256 values;
-- validate manifest relationships;
-- detect missing/inconsistent state.
+It independently validates the current selected repository and manifest state.
 
 See **[SHA-256 Verifier](SHA-256-Verifier)**.
 
 ---
 
-# 10. Generated Server Repeater
+# 17. Generated Server Repeater
 
-Typical generated file:
+The portable generated Repeater is:
 
 ```text
-Config\
-└── Topaz_Offline_Download_Creator_Server_Repeater.py
+TopazServer/Config/
+Topaz_Offline_Download_Creator_Server_Repeater.py
 ```
 
-Purpose:
-
-- serve local HTTP/HTTPS requests;
-- handle Topaz hostnames;
-- use TLS/SNI;
-- map URLs to repository files;
-- record unresolved approved requests.
+It serves approved local application routes from the verified repository.
 
 See **[HTTPS Server / Repeater](HTTPS-Server-and-Repeater)**.
 
 ---
 
-# 11. Generated Programs Should Stay Together
+# 18. Console Display Aliases
 
-The generated core programs form a matched release set.
-
-Keep together:
+Current Creator output can display compact aliases such as:
 
 ```text
-Downloader
-Verifier
-Repeater
-manifests
-helpers
+~Downloader.py
+~SHA256_Verifier.py
+~Server_Repeater.py
 ```
 
-Avoid intentionally mixing generated files from different Creator builds.
+These are concise presentation aliases for the generated roles.
+
+The actual portable generated files use the full filenames documented above.
+
+Use the files generated by the current Creator rather than creating files named from the display aliases manually.
 
 ---
 
-# 12. Manifest Files
+# 19. Platform Launchers
 
-The `Config` area contains the current manifest/inventory state.
+The current Creator generates platform launchers in `Config/`.
 
-Important roles include:
+For version 7.0.3 they follow the pattern:
 
 ```text
-Manifest Index
-Server Assets
-Discovered Assets
+Topaz_Offline_Download_Creator_7.0.3.bat
+Topaz_Offline_Download_Creator_7.0.3.sh
+Topaz_Offline_Download_Creator_7.0.3.command
 ```
 
-A current Manifest Index filename can resemble:
+Only the launcher appropriate to the current operating system needs to be executed.
+
+The generated launchers coordinate the normal:
 
 ```text
+validation
+↓
+Downloader
+↓
+Verifier
+↓
+certificate/network setup
+↓
+Repeater
+```
+
+workflow.
+
+---
+
+# 20. Destination Collision Report
+
+The Creator can generate:
+
+```text
+TopazServer/Config/
+Topaz_Offline_Download_Creator_Destination_Collisions.txt
+```
+
+This is an audit/report file.
+
+It describes logical resources that converge on physical destinations.
+
+It is not itself inventory authority.
+
+The file can be absent when no collision report is required.
+
+---
+
+# 21. Manifests Directory
+
+Persistent inventory and related state live under:
+
+```text
+TopazServer/Manifests/
+```
+
+This is intentionally separate from `Config/`.
+
+---
+
+# 22. Frozen Snapshot Manifests
+
+Captured application/version snapshots are stored directly inside:
+
+```text
+TopazServer/Manifests/
+```
+
+Current V2 snapshots use:
+
+```text
+*.v2.json
+```
+
+There is no required additional:
+
+```text
+Manifests/V2/
+```
+
+directory in the current layout.
+
+---
+
+# 23. Manifest Index
+
+The current Manifest Index is:
+
+```text
+TopazServer/Manifests/
 Topaz_Offline_Download_Creator_Manifest_Index.v2.json
 ```
 
-Exact filenames should follow the current generated release.
+It anchors and summarizes the frozen snapshot set.
+
+See **[Manifests & Asset Inventory](Manifests-and-Asset-Inventory)**.
 
 ---
 
-# 13. Manifest Index Location
+# 24. Server Assets Manifest
 
-Conceptually:
+Current server-visible support/resource state is stored in:
 
 ```text
-<TopazServer>\
-└── Config\
-    └── Topaz_Offline_Download_Creator_Manifest_Index.v2.json
+TopazServer/Manifests/
+Topaz_Offline_Download_Creator_Server_Assets_Manifest.json
 ```
 
-The Manifest Index anchors the expected generated manifest state.
-
-Do not edit it manually during normal use.
+The Repeater and Verifier use this state for explicit server-resource relationships.
 
 ---
 
-# 14. Server Assets Location
+# 25. Discovered Inventory
 
-Conceptually:
-
-```text
-<TopazServer>\
-└── Config\
-    └── [Server Assets manifest]
-```
-
-This manifest describes server-visible resources.
-
-The Repeater uses this state to map:
+Recovered model/package inventory is stored, when present, in:
 
 ```text
-host + URL path
+TopazServer/Manifests/
+Topaz_Offline_Download_Creator_Discovered_Inventory.v2.json
 ```
 
-to:
+This file can change through validated runtime recovery.
 
-```text
-local repository file
-```
+It is not part of the immutable frozen snapshot set.
 
 ---
 
-# 15. Discovered Assets Location
+# 26. Discovered Assets
 
-Conceptually:
+Recovered support/static assets are stored, when present, in:
 
 ```text
-<TopazServer>\
-└── Config\
-    └── [Discovered Assets manifest]
+TopazServer/Manifests/
+Topaz_Offline_Download_Creator_Discovered_Assets.v2.json
 ```
 
-This manifest preserves trusted runtime discoveries and recovered asset provenance.
+This state is separate from Discovered Inventory.
 
-It should remain synchronized with Server Assets where the current schema requires a recovered resource in both roles.
+The same physical path must not simultaneously belong to both dynamic partitions.
 
 ---
 
-# 16. Do Not Treat Manifest Filenames as Permanent API
+# 27. Installation Selection
 
-The exact filename can change with:
+The saved application/version profile is:
 
-- schema version;
-- project version;
-- generated format.
+```text
+TopazServer/Manifests/
+Topaz_Offline_Download_Creator_Install_Selection.json
+```
 
-The important part is the manifest role.
+This file determines which optional frozen application groups are active requirements for the Downloader and Verifier.
 
-Always prefer the files generated by the current Creator over manually recreating old names.
+It does not rewrite the complete frozen inventory.
 
 ---
 
-# 17. Error.txt
+# 28. SHA-256 Repair State
 
-The dynamic-recovery error file is:
-
-```text
-Topaz_Offline_Download_Creator_Error.txt
-```
-
-This file records unresolved approved runtime requests.
-
-It may appear in the project/configuration working area used by the generated tools.
-
-Its exact path should be taken from the current Creator/Repeater behavior.
-
----
-
-# 18. Error.txt Role
-
-`Error.txt` is:
+When the Verifier produces actionable primary inventory repair work, it uses:
 
 ```text
-recovery input / unresolved state
-```
-
-not:
-
-```text
-authoritative manifest
-```
-
-Do not delete it simply because the referenced file now exists.
-
-The associated recovery must be reconciled and verified.
-
----
-
-# 19. SHA-256 Repair Report
-
-The project can generate a repair-oriented JSON report such as:
-
-```text
+TopazServer/Manifests/
 Topaz_Offline_Download_Creator_SHA256_Repair.json
 ```
 
-This can describe assets needing or receiving repair.
+This is temporary operational repair state.
 
-It is a report/workflow artifact, not a substitute for the manifest set.
-
----
-
-# 20. Other Generated Reports
-
-Depending on release and current repository state, the project may create reports for:
-
-- found assets;
-- fixed assets;
-- missing assets;
-- unknown assets;
-- collision detection;
-- recovery state;
-- manifest summary;
-- SHA-256 repair state.
-
-These should generally remain with the project until the issue they describe is resolved.
+It is not an inventory manifest and should not be preserved as permanent authority after its work is complete.
 
 ---
 
-# 21. Certs Directory
+# 29. Legacy Manifest State
 
-Certificate material is kept in a dedicated certificate area.
+A current project tree can contain older manifest artifacts carried from previous generations or migration history.
 
-Conceptually:
+For example, earlier SHA-256 manifest forms can exist during migration.
+
+Do not assume every JSON file in `Manifests/` has the same current trust role.
+
+The current Creator and Verifier determine which files are active.
+
+---
+
+# 30. Error Report Location
+
+The runtime recovery bridge sits at the `TopazServer` root:
 
 ```text
-<TopazServer>\
-└── Certs\
+TopazServer/
+Topaz_Offline_Download_Creator_Error.txt
 ```
 
-This helps separate TLS material from model/repository data.
+It is intentionally outside `Mirror/`.
+
+It records unresolved approved runtime observations and is later processed by the Creator.
+
+See **[Dynamic Recovery & Error Discovery](Dynamic-Recovery-and-Error-Discovery)**.
 
 ---
 
-# 22. Certificate Material
+# 31. Error.txt Is Not Repository Content
 
-The certificate directory can contain:
-
-- current generated server certificate;
-- certificate/private-key material;
-- install helpers;
-- removal helpers;
-- platform-specific certificate scripts.
-
-Private certificate material should not be shared publicly or included in source examples.
-
----
-
-# 23. Certificate Install Helpers
-
-Platform-specific helpers can be generated for:
+Do not move Error.txt into:
 
 ```text
-Windows
-Linux
-macOS
+Mirror/
 ```
 
-These helpers coordinate trust-store installation.
+It is operational recovery state, not an application-facing resource.
 
-The exact names can vary.
-
-Use the generated current helper rather than manually recreating the commands.
+Likewise, its URLs should not be copied manually into manifests.
 
 ---
 
-# 24. Certificate Removal Helpers
+# 32. Certs Directory
 
-The `Certs` area can also contain removal/cleanup helpers.
-
-These are preferred over manually deleting arbitrary certificates from system stores.
-
-The helper should target only the certificate state created for this project.
-
----
-
-# 25. Mirrored Host Directories
-
-The physical repository can mirror Topaz hostnames as directory roots.
-
-Examples include:
+The active HTTPS server-leaf state lives under:
 
 ```text
-models.topazlabs.com
-image-models.topazlabs.com
-models-r2.topazlabs.com
-video-models.topazlabs.com
-veai-models.topazlabs.com
-et.topazlabs.com
-api.topaz-labs.net
+TopazServer/Certs/
 ```
 
-This layout keeps remote request identity visible in the local filesystem.
+Current principal files include:
+
+```text
+cert.pem
+key.pem
+```
+
+The private key is server-side state.
 
 ---
 
-# 26. Why Hostname Directories Are Useful
+# 33. Certificate History
 
-A hostname-oriented layout helps preserve:
-
-- source identity;
-- route ownership;
-- legacy/new infrastructure distinction;
-- path mapping;
-- troubleshooting context.
-
-Example:
+Certificate-management history can live under:
 
 ```text
-<TopazServer>\
-└── models.topazlabs.com\
-    └── path\
-        └── model.tz
+TopazServer/Certs/History/
 ```
 
-This makes it easier to map:
+This supports controlled migration/cleanup of managed certificate state.
 
-```text
-https://models.topazlabs.com/path/model.tz
-```
-
-to the expected local resource.
+The directory is not an application resource directory.
 
 ---
 
-# 27. Path Mirroring
+# 34. Certificate Thumbprint History
 
-The repository can preserve the URL path beneath the host directory.
-
-Conceptually:
+The current certificate system can maintain:
 
 ```text
-Remote:
-https://host.example/a/b/file
-
-Local:
-<TopazServer>\host.example\a\b\file
+TopazServer/Certs/
+Topaz_Offline_Download_Creator_Certificate_Thumbprints.txt
 ```
 
-The exact mapping logic is controlled by the current manifest and Repeater.
+This supports identity-aware cleanup/migration of project-managed trust state.
 
-Do not assume every URL is mirrored literally without consulting current project state.
+Do not edit it merely to make certificate removal succeed.
 
 ---
 
-# 28. Hostname Path Collisions
+# 35. Certificate Install-Pending State
 
-Two different hosts can have the same path:
+During local trust installation, managed pending state can exist under `Certs/`.
 
-```text
-host-a/path/model.tz
-host-b/path/model.tz
-```
+This state supports the handoff between normal launcher execution and the narrow elevated certificate-install operation.
 
-Keeping host directories separate prevents accidental collisions.
-
-This supports the rule:
-
-```text
-same filename/path text
-      ≠
-same logical asset
-```
+It is internal control state.
 
 ---
 
-# 29. Shared Physical Files
+# 36. Certificate Removal Helpers
 
-Some logical records can map to one physical file.
-
-The project may therefore use an internal relationship that avoids storing duplicate bytes even when several logical URLs exist.
-
-Do not manually duplicate or deduplicate files solely based on names.
-
-Let the manifest define the relationship.
-
----
-
-# 30. Logical vs. Physical Layout
-
-Conceptually:
+Platform-specific server-side certificate cleanup helpers can live under `Certs/`, such as:
 
 ```text
-Logical URL A ─┐
-               ├──► Physical file X
-Logical URL B ─┘
+Topaz_Offline_Download_Creator_Remove_Cert.bat
+Topaz_Offline_Download_Creator_Remove_Cert.sh
+Topaz_Offline_Download_Creator_Remove_Cert.command
 ```
 
-The filesystem may therefore contain fewer unique physical files than logical inventory entries.
-
-This is normal.
+Use the current generated helper because it can include current managed certificate identity/history.
 
 ---
 
-# 31. Application-Specific Resources
+# 37. CA Directory
 
-Some directories may contain assets associated with particular product families.
+The local Root CA private authority lives under:
+
+```text
+TopazServer/CA/
+```
+
+Current principal files include:
+
+```text
+Topaz_Offline_Root_CA.pem
+Topaz_Offline_Root_CA.key.pem
+```
+
+The `.key.pem` file is private server-side material.
+
+Do not distribute it to client machines.
+
+---
+
+# 38. CA vs. Certs
+
+The two directories have different roles:
+
+```text
+CA/
+=
+Root CA certificate + Root CA private key
+```
+
+```text
+Certs/
+=
+active server leaf certificate + leaf private key + cleanup/history state
+```
+
+The Repeater's leaf is signed by the Root CA.
+
+---
+
+# 39. Client-CA Directory
+
+Public client trust material and installation/removal helpers live under:
+
+```text
+TopazServer/Client-CA/
+```
+
+This area is designed for trust deployment to the local server or additional trusted LAN clients.
+
+---
+
+# 40. Client Root CA Certificate
+
+The public Root CA copy used for client trust is:
+
+```text
+TopazServer/Client-CA/
+Topaz_Offline_Root_CA.cer
+```
+
+This public certificate can be distributed to clients that need to trust the local Repeater.
+
+The Root CA private key must not accompany it.
+
+---
+
+# 41. Client-CA Helpers
+
+Current generated helper roles include:
+
+```text
+Install_Client_CA.bat
+Remove_Client_CA.bat
+
+Install_Client_CA.sh
+Remove_Client_CA.sh
+
+Install_Client_CA.command
+Remove_Client_CA.command
+```
+
+The platform-specific helper validates and installs/removes the managed public Root CA.
+
+See **[Certificates & Local HTTPS](Certificates-and-Local-HTTPS)**.
+
+---
+
+# 42. Root-Level Certificate Install Helpers
+
+The Creator can also generate local-machine certificate installation helpers at the `TopazServer` root.
+
+Platform-specific examples follow the project naming pattern:
+
+```text
+Topaz_Offline_Download_Creator_Install_Cert.bat
+Topaz_Offline_Download_Creator_Install_Cert.sh
+Topaz_Offline_Download_Creator_Install_Cert.command
+```
+
+These belong to the generated runtime package.
+
+Use the current launcher/helper rather than an older copied version.
+
+---
+
+# 43. What Belongs in Config
+
+In general:
+
+```text
+Config/
+=
+generated executable/control state
+```
 
 Examples:
 
-```text
-Gigapixel
-Photo AI
-Video
-Sharpen AI
-legacy VEAI
-```
+- Downloader;
+- Verifier;
+- Repeater;
+- platform launchers;
+- collision report.
 
-The exact application association is stored primarily in manifest/inventory metadata rather than inferred only from directory names.
+Do not place model files in `Config/`.
 
 ---
 
-# 32. Large Video Assets
+# 44. What Belongs in Manifests
 
-Video-model resources can be significantly larger than image-model resources.
-
-These files can include:
-
-- large model archives;
-- dependency packages;
-- runner packages;
-- enhancement/interpolation models.
-
-Plan the repository filesystem accordingly.
-
----
-
-# 33. Supplemental ZIP Files
-
-The project may include supplemental ZIP archives.
-
-Examples from project development have included categories such as:
+In general:
 
 ```text
-dependencies.zip
-runner.zip
+Manifests/
+=
+structured repository state
 ```
 
-These should stay in the repository path defined by the current inventory.
+Examples:
 
-Do not extract and replace the ZIP unless the project explicitly requires extracted content.
-
----
-
-# 34. Embedded Local Resources
-
-Some small resources are generated/embedded by the project rather than downloaded from Topaz infrastructure.
-
-Examples include:
-
-```text
-/v1/downloader-test.txt
-/v1/brisque.xml
-```
-
-These are used for local route and Downloader/self-test behavior.
-
----
-
-# 35. Embedded Resource Storage
-
-The exact on-disk location of embedded resources is controlled by the generated server layout.
-
-Treat them as generated assets.
-
-Do not manually edit them unless performing controlled development.
-
----
-
-# 36. Partial Download Files
-
-The Downloader can retain partial files when an interrupted transfer is eligible for safe resume.
-
-Depending on implementation, these may use:
-
-- temporary extensions;
-- temporary names;
-- sidecar state;
-- intermediate paths.
-
-The exact naming is implementation-specific.
-
----
-
-# 37. Partial Files Are Not Final Assets
-
-A partial file is:
-
-```text
-incomplete acquisition state
-```
-
-not:
-
-```text
-trusted repository content
-```
-
-Do not manually rename a partial into the final expected filename.
-
----
-
-# 38. Do Not Move Partials Between Assets
-
-A partial is tied to its source/provenance and expected target.
-
-Copying one partial to another asset path can create unsafe mixed state.
-
-Let the Downloader manage partial ownership.
-
----
-
-# 39. Temporary Replacement Files
-
-Repairs may use a temporary/replacement candidate before promotion.
-
-Conceptually:
-
-```text
-candidate temp file
-      ↓
-validate
-      ↓
-promote to final path
-```
-
-Do not assume every temporary file left by an interrupted run is safe to delete immediately if you are actively troubleshooting.
-
----
-
-# 40. Unknown / Collision Reports
-
-The project can generate reports for unexpected local files or request/path collisions.
-
-These are useful for identifying:
-
-- stale old-release files;
-- duplicate logical mappings;
-- unexpected repository content;
-- route conflicts.
-
-Do not treat every reported unknown file as garbage.
-
-Investigate first.
-
----
-
-# 41. Old Release Artifacts
-
-A long-lived project directory can accumulate:
-
-- old Creator sources;
-- old generated tools;
-- old reports;
-- stale manifests;
-- old partials;
-- retired model assets.
-
-Keep old Creator releases in a clearly separated archive if you want historical preservation.
-
-Avoid leaving obsolete generated programs mixed into the active `Config` directory.
-
----
-
-# 42. Recommended Release Archive
-
-A useful pattern is:
-
-```text
-<TopazServer>\
-├── Current\
-└── Archive\
-    ├── Build-261\
-    └── Build-262-old-tests\
-```
-
-However, do this only if your project layout and generated paths allow it cleanly.
-
-The active runtime directory should remain unambiguous.
-
----
-
-# 43. Current vs. Historical Creator Sources
-
-It is reasonable to preserve previous Creator source files for engineering history.
-
-Example:
-
-```text
-Archive\
-├── Topaz_Offline_Download_Creator-7.0.0(261).py
-└── ...
-```
-
-The active root should clearly identify the current stable Creator.
-
----
-
-# 44. Test Builds
-
-Development files such as:
-
-```text
-v7.0.3 test20
-v7.0.3 test21
-...
-v7.0.3 test28
-```
-
-belong in a developer/test archive rather than normal user-facing runtime paths.
-
-This avoids confusing:
-
-```text
-current stable build
-```
-
-with:
-
-```text
-development candidate
-```
-
----
-
-# 45. Generated Artifact Archive
-
-During release engineering, it can be useful to preserve generated artifacts for comparison.
-
-Example:
-
-```text
-Artifacts\
-├── build-261\
-└── build-262\
-```
-
-This supports:
-
-- diffing;
-- regression review;
-- reproducibility checks.
-
-It is not required for ordinary users.
-
----
-
-# 46. Backup Layout
-
-A complete backup should preserve the entire project state.
-
-Recommended conceptual backup:
-
-```text
-Backup\
-└── TopazServer\
-    ├── Creator
-    ├── Config
-    ├── Certs
-    ├── mirrored hosts
-    ├── manifests
-    ├── reports
-    └── recovery state
-```
-
-Do not back up only model files if long-term recoverability matters.
-
----
-
-# 47. What Must Be Included in a Trusted Backup
-
-At minimum, preserve:
-
-- physical repository assets;
-- current Creator;
-- matching generated Downloader;
-- matching Verifier;
-- matching Repeater;
+- frozen snapshot manifests;
 - Manifest Index;
 - Server Assets;
+- Discovered Inventory;
 - Discovered Assets;
-- unresolved/fixed recovery state;
-- relevant reports.
+- install selection;
+- temporary repair state.
 
-Certificate material can be regenerated, but preserving current configuration can still be useful.
+Do not place ordinary model bytes here.
 
 ---
 
-# 48. Backup After Verification
+# 45. What Belongs in Mirror
 
-Best backup point:
+In general:
 
 ```text
-Downloader complete
-      +
-Verifier PASS
-      +
-no unresolved recovery
+Mirror/
+=
+application-facing physical resource bytes
 ```
 
-This creates a known-good snapshot.
+Examples:
+
+- model files;
+- package archives;
+- captured app-state data;
+- support/static resources;
+- recovered files approved for the repository.
+
+Only explicit routes make those bytes servable.
 
 ---
 
-# 49. Restore Layout
+# 46. Files Existing Under Mirror Are Not Automatically Served
 
-Restore the directory tree intact where possible.
-
-After restore:
-
-```text
-run Verifier
-```
-
-before depending on the repository.
-
-A successful file copy does not prove that all files and manifests still match.
-
----
-
-# 50. Moving the Repository
-
-If you move the entire repository to another filesystem:
-
-1. preserve directory structure;
-2. preserve case where applicable;
-3. preserve all manifests;
-4. preserve generated tools;
-5. rerun Verifier;
-6. retest Repeater.
-
-Do not assume all internal path relationships survive a partial move.
-
----
-
-# 51. Case Sensitivity
-
-Windows filesystems are commonly case-insensitive.
-
-Linux filesystems are commonly case-sensitive.
+The Repeater does not publish `Mirror/` as an unrestricted web root.
 
 Therefore:
 
 ```text
-Model.tz
+file exists under Mirror
+      ≠
+Repeater owns a route for it
 ```
 
-and:
+Serving authority comes from generated route/manifest state.
 
-```text
-model.tz
-```
-
-can behave differently across platforms.
-
-Keep generated path names exactly as produced.
+This allows unused or preserved bytes to remain on disk without becoming public local routes automatically.
 
 ---
 
-# 52. Path Separators
+# 47. Deselected Application Files Can Remain
 
-Generated Python code should handle platform path separators appropriately.
+Changing the installation profile does not require physically deleting files from application groups that are no longer selected.
+
+They can remain under `Mirror/` for:
+
+- preservation;
+- later reselection;
+- comparison;
+- archival purposes.
+
+The selected profile controls active requirements, not mandatory cleanup of all deselected bytes.
+
+---
+
+# 48. Do Not Flatten the Mirror
+
+Avoid reorganizing resource files into one filename-only directory.
+
+Unsafe example:
+
+```text
+Mirror/
+├── model.tz3
+├── model.tz3
+└── ...
+```
+
+The project relies on path-aware logical relationships.
+
+Flattening can destroy distinctions between unrelated assets.
+
+---
+
+# 49. Do Not Add Host Directories to "Improve" Organization
+
+Do not manually transform:
+
+```text
+Mirror/path/file
+```
+
+into:
+
+```text
+Mirror/models.topazlabs.com/path/file
+```
+
+unless the generated inventory explicitly requires such a physical path.
+
+Hostname identity is already represented in logical route state.
+
+Changing the physical layout manually will normally break manifest relationships.
+
+---
+
+# 50. Relative Paths Matter
+
+Generated manifests store Mirror-relative paths.
+
+The tools resolve those paths against:
+
+```text
+TopazServer/Mirror/
+```
+
+The same relative path therefore needs to remain stable across:
+
+- Downloader;
+- Verifier;
+- Repeater;
+- recovery;
+- restored backups.
+
+---
+
+# 51. Moving the Entire Project
+
+Moving the entire `<ProjectRoot>` together can be safer than moving selected internal directories independently because the generated runtime programs derive important paths relative to their own locations.
+
+After moving the project:
+
+```text
+run current/matching Creator
+      ↓
+run Downloader if needed
+      ↓
+run Verifier
+      ↓
+check certificate/network state
+      ↓
+restart Repeater
+```
+
+Do not assume a filesystem move is automatically a verified restore.
+
+---
+
+# 52. Moving Only Mirror
+
+Do not move `Mirror/` independently and then edit random generated scripts to point at it.
+
+The current package expects coordinated relative structure.
+
+If storage layout changes are desired, use a project-supported mechanism rather than breaking the generated root relationship.
+
+---
+
+# 53. Symbolic Links and Junctions
+
+The managed repository does not treat symbolic links, junctions, or reparse-point substitutions as ordinary transparent directory organization.
+
+These objects can redirect writes or reads outside the validated repository tree.
+
+Use real managed directories for active project state.
+
+---
+
+# 54. Hard Links
+
+Hard links are also relevant to integrity.
+
+A regular-looking pathname can share one underlying object with another pathname.
+
+For transfer partials and other state requiring exclusive ownership, the project rejects unsafe hard-linked conditions instead of assuming pathname uniqueness.
+
+---
+
+# 55. Temporary Stage Files
+
+During safe writes, the Creator/Downloader/Verifier can create temporary stage files beside the final destination.
+
+Typical patterns can include temporary suffixes used for:
+
+- atomic JSON replacement;
+- candidate recovery;
+- report updates;
+- download staging.
+
+These are implementation state.
+
+Do not build automation that assumes every temporary filename is permanent API.
+
+---
+
+# 56. Recovery Candidate Files
+
+When verifying whether a new source URL can own an existing recovered destination, recovery can create an isolated comparison candidate.
 
 Conceptually:
 
 ```text
-Windows: \
-Linux/macOS: /
-```
-
-Users should not manually rewrite manifest paths unless the current format explicitly requires platform-specific editing.
-
----
-
-# 53. Spaces in Paths
-
-The project can work from directories containing spaces if paths are quoted correctly.
-
-Example:
-
-```powershell
-cd "C:\My Topaz Server"
-```
-
-However, a simple stable path such as:
-
-```text
-C:\TopazServer
-```
-
-reduces command-line mistakes.
-
----
-
-# 54. Parentheses in Creator Filename
-
-The Creator filename includes parentheses around the build number.
-
-Example:
-
-```text
-Topaz_Offline_Download_Creator-7.0.3(262).py
-```
-
-In PowerShell, quote the filename:
-
-```powershell
-py ".\Topaz_Offline_Download_Creator-7.0.3(262).py"
-```
-
----
-
-# 55. Permissions
-
-The project root should be writable by the normal user running:
-
-- Creator;
-- Downloader;
-- Verifier;
-- Repeater.
-
-Administrative privileges should be needed only for narrow platform tasks such as:
-
-- system certificate installation;
-- hosts-file changes.
-
----
-
-# 56. Do Not Run the Entire Repository as Administrator/Root by Default
-
-Normal repository files should remain owned/managed by the ordinary user where practical.
-
-Running everything elevated can create:
-
-- root-owned files on Linux;
-- permission mismatches;
-- unnecessary security exposure.
-
-Use privilege only when the generated helper requests it for a system-level operation.
-
----
-
-# 57. Linux Ownership
-
-On Linux, check ownership if later normal-user runs cannot write generated files.
-
-Example:
-
-```bash
-ls -l
-```
-
-If a previous elevated run created root-owned project files, correct ownership deliberately before continuing.
-
----
-
-# 58. Windows File Locking
-
-On Windows, files can be temporarily locked by:
-
-- antivirus;
-- text editors;
-- running Python processes;
-- backup software.
-
-A locked manifest or generated program can cause regeneration or replacement failure.
-
-Close unnecessary processes before retrying.
-
----
-
-# 59. Antivirus / Endpoint Security
-
-Large model files and generated scripts can be scanned by endpoint security.
-
-This may cause:
-
-- temporary file locks;
-- slower hashing;
-- quarantine;
-- delayed rename/promotion.
-
-If a file unexpectedly disappears, check security-software history before assuming the Downloader deleted it.
-
----
-
-# 60. Filesystem Choice
-
-A repository containing very large assets benefits from a filesystem that supports:
-
-- large files;
-- long paths where needed;
-- stable metadata;
-- reliable permissions.
-
-Avoid filesystems with restrictive maximum file sizes.
-
----
-
-# 61. FAT32 Warning
-
-FAT32 has a 4 GB per-file size limit.
-
-Some Topaz video/support assets can exceed that.
-
-Therefore FAT32 is not appropriate for a complete large repository.
-
-Use a filesystem that supports the largest expected asset.
-
----
-
-# 62. Network Filesystems
-
-A network-mounted repository can work differently from a local disk.
-
-Potential issues include:
-
-- file locking;
-- latency;
-- partial-write semantics;
-- rename behavior;
-- permission mapping.
-
-If integrity-sensitive operations behave unexpectedly, test on local storage to isolate filesystem effects.
-
----
-
-# 63. SSD vs. HDD
-
-The directory structure is the same on SSD or HDD.
-
-Performance differs.
-
-Operations most affected include:
-
-- SHA-256 scans;
-- large ZIP reads;
-- repository verification;
-- large file repair.
-
-SSD storage generally improves verification and access speed.
-
----
-
-# 64. Free Space Planning
-
-Allow space for:
-
-```text
-final repository
+existing trusted destination
 +
-partials
+temporary candidate from proposed source
+```
+
+The candidate is removed after the comparison.
+
+It is not a second permanent inventory copy.
+
+---
+
+# 57. Generated Files Should Not Be Mixed Across Releases
+
+Avoid:
+
+```text
+Config/ from one release
 +
-temporary repair candidates
+Manifests/ from another release
 +
-reports
-+
-backups if local
+Creator from a third release
 ```
 
-Do not plan free space based only on the final expected physical-file size.
+A directory can look complete while containing mutually incompatible generated state.
+
+Regenerate with the intended Creator release and rerun the Verifier.
 
 ---
 
-# 65. Large Temporary Files
+# 58. Files to Preserve in a Backup
 
-A repair can temporarily require:
+A strong project backup includes:
 
 ```text
-old file
-+
-new candidate
+Creator source
+TopazServer/Mirror/
+TopazServer/Config/
+TopazServer/Manifests/
+TopazServer/Certs/
+TopazServer/CA/
+TopazServer/Client-CA/
+Error.txt if present
+relevant generated root helpers
 ```
 
-at the same time.
+The exact certificate/private-key material to preserve depends on whether the goal is archival reproducibility or only model-byte preservation.
 
-For multi-gigabyte assets, this can significantly increase temporary space requirements.
-
----
-
-# 66. Cleaning Partial Files
-
-Do not routinely delete partial files while the Downloader is running.
-
-After a clean verified repository is established, stale partials can be reviewed.
-
-If uncertain whether a partial is active, preserve it until the current run finishes.
+Keep private-key backups protected appropriately.
 
 ---
 
-# 67. Cleaning Old Reports
+# 59. Trusted Backup Point
 
-Old reports can be useful for engineering history.
-
-For normal users, reports can be archived after:
-
-- issue resolved;
-- Verifier passes;
-- backup created.
-
-Do not delete unresolved recovery evidence prematurely.
-
----
-
-# 68. Cleaning Old Error.txt
-
-Only remove or archive Error.txt after:
-
-- referenced recovery is complete;
-- manifests are reconciled;
-- Verifier passes;
-- current application test succeeds.
-
-Do not use deletion as a way to silence unresolved state.
-
----
-
-# 69. Cleaning Old Certificates
-
-Use the generated certificate-removal helper.
-
-Do not simply delete files from the `Certs` directory while leaving stale trust-store entries installed.
-
-Filesystem cleanup and system trust cleanup are separate operations.
-
----
-
-# 70. Active vs. Generated Files
-
-The project contains several file classes.
-
-## Source
-
-Example:
+Preferred sequence:
 
 ```text
-Topaz_Offline_Download_Creator-7.0.3(262).py
+Downloader complete
+        ↓
+Verifier PASS
+        ↓
+server test PASS
+        ↓
+no unresolved recovery state
+        ↓
+backup
 ```
 
-## Generated programs
+A directory copy made before verification is only a copy, not a verified preservation checkpoint.
+
+---
+
+# 60. Versioned Backups
+
+A useful archival layout outside the active project can be:
 
 ```text
-Downloader
-Verifier
-Repeater
+Backups/
+├── TopazServer-7.0.3-262-VERIFIED-YYYY-MM-DD/
+└── older-verified-snapshot/
 ```
 
-## Generated metadata
+A human-readable backup name is useful metadata.
 
-```text
-Manifest Index
-Server Assets
-Discovered Assets
-```
-
-## Runtime state
-
-```text
-Error.txt
-reports
-partials
-```
-
-## Repository assets
-
-```text
-models
-archives
-configuration resources
-```
-
-## Platform state
-
-```text
-certificates
-launchers
-trust helpers
-```
-
-Understanding these classes helps avoid accidental deletion.
+It does not replace rerunning the Verifier after restoration.
 
 ---
 
-# 71. Files That Can Usually Be Regenerated
-
-The Creator can regenerate much of the project machinery, including:
-
-- generated Python tools;
-- launch helpers;
-- embedded support resources;
-- current manifests from current inventory and preserved state.
-
-However, regeneration is not a reason to casually delete valid discovered/recovered metadata.
-
----
-
-# 72. Files That Are Expensive to Recreate
-
-Large repository assets can require substantial download time.
-
-Examples:
-
-- video models;
-- multi-gigabyte ZIPs;
-- old upstream assets.
-
-Back these up carefully.
-
----
-
-# 73. Files That May Be Impossible to Recreate
-
-Historical assets can disappear upstream.
-
-Once gone, the only remaining trusted copy may be:
-
-- your repository;
-- your backup;
-- another preserved trusted source.
-
-Long-term preservation is a core reason for maintaining the full repository.
-
----
-
-# 74. Files That Should Be Treated as Evidence
-
-During troubleshooting, preserve:
-
-- Error.txt;
-- bad hash reports;
-- one-sided manifests;
-- partial files involved in a defect;
-- logs;
-- exact Creator version.
-
-These can help reproduce and diagnose state-consistency defects.
-
----
-
-# 75. Directory Structure and Recovery
-
-The recovery subsystem depends on consistent locations for:
-
-- Error.txt;
-- discovered manifests;
-- server manifests;
-- recovered file path;
-- reports.
-
-Moving only one of those pieces can make an otherwise valid recovery appear incomplete.
-
----
-
-# 76. Directory Structure and Verifier
-
-The Verifier expects the current manifest-to-file mapping.
-
-If a file is moved manually:
-
-```text
-physical file exists somewhere
-```
-
-but:
-
-```text
-not at expected path
-```
-
-the Verifier can correctly report it as missing.
-
-The correct fix is to restore the expected mapping, not alter verification arbitrarily.
-
----
-
-# 77. Directory Structure and Repeater
-
-The Repeater serves the path defined by current Server Assets.
-
-If a file is moved without updating generated state:
-
-```text
-route exists
-+
-file path missing
-=
-serve failure
-```
-
-Keep repository movement controlled.
-
----
-
-# 78. Directory Structure and Downloader
-
-The Downloader uses the same manifest mapping to determine where to write or repair an asset.
-
-This shared mapping is what keeps:
-
-```text
-Downloader
-Verifier
-Repeater
-```
-
-aligned.
-
----
-
-# 79. Directory Structure and Certificates
-
-Certificates are operationally separate from repository assets.
-
-Moving model directories should not require certificate reinstallation.
-
-Likewise, certificate rotation does not require redownloading model assets.
-
----
-
-# 80. Directory Structure and Hosts/DNS
-
-Hosts/DNS routing points hostnames to the local server IP.
-
-It does not depend on the internal filesystem layout directly.
-
-The Repeater bridges:
-
-```text
-network request
-```
-
-to:
-
-```text
-filesystem path
-```
-
-using current manifest state.
-
----
-
-# 81. Suggested Developer Workspace
-
-For engineering work, a useful conceptual separation is:
-
-```text
-Project\
-├── stable\
-├── development\
-├── generated-artifacts\
-├── test-repositories\
-└── notes\
-```
-
-This prevents a development test from modifying the only trusted repository.
-
----
-
-# 82. Test Repository Copies
-
-When testing destructive integrity scenarios, use a copy or temporary repository where possible.
-
-Examples:
-
-- TOCTOU manifest replacement;
-- partial-file mixing;
-- simulated manifest write failure;
-- bad SHA-256 injection.
-
-Do not intentionally corrupt the only known-good repository.
-
----
-
-# 83. Temporary Test Manifests
-
-Targeted tests should use temporary manifest files where possible.
-
-This allows reproduction of failure conditions without changing production state.
-
-After testing, the temporary directory can be removed safely.
-
----
-
-# 84. Current Build Separation
-
-In the Build 262 baseline, stable release files should remain clearly identifiable from archived development artifacts.
-
-Development candidates such as v7.0.3 test28 should not be mistaken for the stable public runtime package.
-
-Archive development artifacts separately.
-
----
-
-# 85. Suggested Root Naming
-
-Simple names reduce errors.
-
-Good examples:
-
-```text
-C:\TopazServer
-D:\TopazServer
-/home/user/TopazServer
-```
-
-Avoid unnecessarily deep paths if possible.
-
----
-
-# 86. Long Path Considerations
-
-Some mirrored URLs can create deep directory structures.
-
-On Windows, long-path behavior can depend on system configuration and Python/runtime behavior.
-
-A short project root reduces risk.
-
----
-
-# 87. Symbolic Links
-
-Do not introduce symlinks or junctions casually into integrity-sensitive repository paths.
-
-They can complicate:
-
-- path identity;
-- backups;
-- archive validation;
-- security review.
-
-Use them only if the current project explicitly supports the arrangement.
-
----
-
-# 88. Archive / ZIP Safety
-
-When storing release bundles or test artifacts:
-
-- avoid path traversal entries;
-- avoid unexpected symlinks;
-- validate archive structure;
-- preserve generated relative paths.
-
-Release engineering should verify ZIP CRC and safe path behavior where applicable.
-
----
-
-# 89. File Encoding
-
-Generated Python and JSON files should remain in the encoding produced by the Creator.
-
-Manual re-saving in another encoding can change:
-
-- byte-level hash;
-- parsing behavior;
-- line endings.
-
-Avoid unnecessary text-editor rewrites of generated files.
-
----
-
-# 90. Newline Differences
-
-Windows and Unix platforms can use different newline conventions.
-
-Generated files should be treated as exact artifacts when integrity or generated-output comparison matters.
-
-A text editor that silently rewrites line endings can cause unexpected diffs.
-
----
-
-# 91. File Timestamps
-
-Timestamps can help troubleshooting but are not integrity authority.
-
-Do not trust a file solely because its timestamp looks correct.
-
-Use SHA-256 and manifest state.
-
----
-
-# 92. File Extensions
-
-Extensions help identify file type but are not trust authority.
-
-Examples:
-
-```text
-.zip
-.tz
-.json
-.xml
-.py
-```
-
-A file with the correct extension can still contain wrong bytes.
-
----
-
-# 93. Protecting the Config Directory
-
-The `Config` directory contains integrity-sensitive state.
-
-Avoid allowing unrelated programs to:
-
-- rewrite manifests;
-- clean temporary files blindly;
-- sync-conflict JSON files;
-- auto-format generated Python.
-
-Treat it as application configuration, not a general scratch directory.
-
----
-
-# 94. Cloud Sync Considerations
-
-Putting the active project under a cloud-sync folder can introduce:
-
-- concurrent file replacement;
-- conflict copies;
-- delayed writes;
-- timestamp changes;
-- TOCTOU-like manifest replacement.
-
-If using cloud backup, prefer backing up a known-good snapshot rather than actively syncing the live integrity-sensitive directory during operations.
-
----
-
-# 95. Antivirus Exclusions
-
-Do not disable security software globally.
-
-If endpoint scanning demonstrably interferes with large files or generated scripts, use the narrowest appropriate local configuration and understand the risk.
-
-Preserve integrity verification regardless.
-
----
-
-# 96. Repository Read-Only Archives
+# 61. Read-Only Archives
 
 A verified archival copy can be stored read-only where practical.
 
-Benefits:
+Benefits include:
 
-- protects against accidental modification;
-- preserves historical state;
-- provides rollback source.
+- reduced accidental modification;
+- preserved rollback state;
+- easier historical comparison.
 
-Use a working copy for active updates.
-
----
-
-# 97. Versioned Backups
-
-A useful strategy is:
-
-```text
-Backups\
-├── 7.0.0-261\
-├── 7.0.3-262\
-└── future-release\
-```
-
-Each snapshot should preserve the matching manifest/tool set.
+Use a writable working copy for active Downloader/recovery operations.
 
 ---
 
-# 98. Backup Naming
+# 62. Restore Workflow
 
-Include:
-
-```text
-version
-build
-date
-verification state
-```
-
-Example:
+After restoring a backup:
 
 ```text
-TopazServer-7.0.3-262-VERIFIED-2026-09-17
+restore complete project tree
+      ↓
+identify matching/current Creator
+      ↓
+run Creator
+      ↓
+migrate/reconcile if required
+      ↓
+run Downloader if required
+      ↓
+run Verifier
+      ↓
+check certificate state
+      ↓
+restart Repeater
+      ↓
+application test
 ```
-
-This makes later restoration less ambiguous.
 
 ---
 
-# 99. Verification Marker
+# 63. Cleanup Rules
 
-If you maintain a manual backup note, record:
+Before manually deleting a project file, determine whether it belongs to:
 
-```text
-Verifier PASS
-date
-Creator version
-Build
-```
+- current frozen inventory;
+- selected physical inventory;
+- preserved deselected inventory;
+- dynamic recovery state;
+- certificate trust state;
+- generated runtime state;
+- temporary stale state;
+- unresolved Error.txt evidence.
 
-Do not treat a filename marker alone as proof; rerun the Verifier after restore.
+If uncertain, prefer a verified backup and generated cleanup/reconciliation path over manual deletion.
 
 ---
 
-# 100. Current Directory State Checklist
+# 64. Healthy Directory Checklist
 
-A healthy active installation should have:
+A healthy generated installation should normally have:
 
-- [ ] current Creator source;
+- [ ] current Creator source outside/above `TopazServer/`;
+- [ ] `TopazServer/Config/`;
 - [ ] current generated Downloader;
 - [ ] current generated Verifier;
 - [ ] current generated Repeater;
+- [ ] current platform launcher;
+- [ ] `TopazServer/Manifests/`;
 - [ ] current Manifest Index;
-- [ ] current Server Assets;
-- [ ] current Discovered Assets if applicable;
-- [ ] repository host/resource directories;
-- [ ] certificate helpers;
-- [ ] no unresolved accidental build mixing;
+- [ ] current install-selection state;
+- [ ] Server Assets;
+- [ ] Discovered Inventory/Assets when applicable;
+- [ ] `TopazServer/Mirror/`;
+- [ ] required selected physical assets;
+- [ ] `TopazServer/Certs/`;
+- [ ] `TopazServer/CA/`;
+- [ ] `TopazServer/Client-CA/`;
 - [ ] Error.txt reviewed if present;
-- [ ] enough free disk space.
+- [ ] no unintended mixture of generated release sets.
 
 ---
 
-# 101. Backup Checklist
+# 65. Directory Troubleshooting: Creator Generated Files in the "Wrong" Folder
 
-Before backup:
+If the Creator is stored at:
 
-- [ ] Downloader completed.
-- [ ] Verifier passed.
-- [ ] Recovery state is resolved or intentionally preserved.
-- [ ] Current Creator is included.
-- [ ] Config directory is included.
-- [ ] Mirrored host directories are included.
-- [ ] Relevant reports are included.
-- [ ] Certificate/config helpers are included if preserving full runtime state.
+```text
+C:\SomeFolder\Topaz_Offline_Download_Creator-7.0.3(262).py
+```
 
----
+the current generated server tree is expected beneath:
 
-# 102. Restore Checklist
+```text
+C:\SomeFolder\TopazServer\
+```
 
-After restore:
-
-- [ ] Directory tree restored intact.
-- [ ] Current/matching Creator identified.
-- [ ] Config files belong to the same release set.
-- [ ] File permissions are correct.
-- [ ] No partial copy remains.
-- [ ] Verifier is run.
-- [ ] Certificate state is checked.
-- [ ] Repeater is restarted.
-- [ ] Application test is repeated.
+It is not expected to overwrite the directory containing the Creator with all runtime subdirectories directly.
 
 ---
 
-# 103. Cleanup Checklist
+# 66. Directory Troubleshooting: Tool Cannot Find Mirror
 
-Before deleting any file:
+Check that the generated tool still lives in:
 
-- [ ] Determine whether it is current, stale, or unresolved.
-- [ ] Check whether it is referenced by a manifest.
-- [ ] Check whether it is part of recovery evidence.
-- [ ] Check whether it is needed for legacy support.
-- [ ] Confirm a verified backup exists if the file is valuable.
-- [ ] Prefer generated cleanup helpers where available.
+```text
+TopazServer/Config/
+```
+
+and the Mirror still lives in:
+
+```text
+TopazServer/Mirror/
+```
+
+The generated tools derive the server root from their `Config/` location.
 
 ---
 
-# 104. Directory Troubleshooting: File Exists but Tool Cannot Find It
+# 67. Directory Troubleshooting: Verifier Reports Missing After Manual Move
 
 Check:
 
-- exact path;
-- case;
-- host directory;
-- manifest local-path mapping;
-- current working directory;
-- release mismatch.
+- exact Mirror-relative path;
+- filename case;
+- directory case;
+- whether the file was moved outside `Mirror/`;
+- whether a parent became link-like;
+- whether the current manifest expects a different path.
 
-Do not move the file blindly until you know the expected location.
+Move the file back to its generated expected location or let the Downloader repair the repository.
 
 ---
 
-# 105. Directory Troubleshooting: Repeater Cannot Serve File
+# 68. Directory Troubleshooting: Repeater Cannot Serve an Existing File
 
 Check:
 
 ```text
-Server Assets mapping
+route ownership
       ↓
-local path
+Server Assets / generated route map
+      ↓
+Mirror-relative path
       ↓
 physical file
 ```
 
-If the route resolves but the file is absent, run Downloader and Verifier.
+A physical file can exist while no approved route owns it.
+
+Do not enable unrestricted directory serving as a workaround.
 
 ---
 
-# 106. Directory Troubleshooting: Verifier Reports Missing After Move
+# 69. Directory Troubleshooting: Certificate Files Were Moved
 
-The move likely changed the expected path relationship.
+Return certificate state to the generated directory layout and rerun the generated certificate preflight/launcher.
 
-Restore the directory layout or regenerate/reconcile with the current Creator if the project officially supports the new root.
+Do not edit the Repeater to follow arbitrary certificate paths.
 
----
-
-# 107. Directory Troubleshooting: Permission Denied
-
-Check:
-
-- user ownership;
-- file mode;
-- Windows ACL;
-- read-only flag;
-- antivirus lock;
-- root/admin-owned files from previous elevated run.
-
-Correct permissions rather than permanently running everything elevated.
+The current certificate system validates relationships among `Certs/`, `CA/`, `Client-CA/`, and managed trust history.
 
 ---
 
-# 108. Directory Troubleshooting: Duplicate Config Files
+# 70. Directory Troubleshooting: Stale `.part` File
 
-If you have multiple copies such as:
+Do not assume a stale-looking partial can be deleted or promoted manually.
+
+The Downloader/recovery system can determine whether:
+
+- it is safely resumable;
+- it must be discarded;
+- it already contains a complete validated object;
+- its checkpoint is incompatible.
+
+Run the current generated workflow first.
+
+---
+
+# 71. Directory Troubleshooting: Error.txt Is Present
+
+Error.txt being present is not itself a defect.
+
+Inspect whether it contains unresolved:
 
 ```text
-ServerAssets.json
-ServerAssets (1).json
-ServerAssets-old.json
+URL :
 ```
 
-do not assume which one is active.
+records.
 
-Use the current generated configuration and Manifest Index to identify the expected file.
+Then use the Creator recovery workflow.
 
-Archive extras outside the active Config directory.
-
----
-
-# 109. Directory Troubleshooting: Multiple Error.txt Files
-
-If several project copies exist, make sure the Creator is reading the Error.txt produced by the active Repeater.
-
-A stale Error.txt in another directory can create confusion.
+Do not move Error.txt into `Manifests/` or delete it merely to obtain a cleaner directory.
 
 ---
 
-# 110. Directory Troubleshooting: Old Repeater Starts
+# 72. Directory Troubleshooting: Extra Files in Mirror
 
-If launching the server starts an older build:
+An extra physical file does not automatically create a served route or trusted inventory entry.
 
-- inspect launcher path;
-- inspect active `Config` directory;
-- remove/archive obsolete generated files;
-- regenerate with the current Creator.
+Determine whether it is:
 
----
+- preserved deselected content;
+- stale temporary state;
+- manual content;
+- recovered content missing metadata;
+- unrelated data.
 
-# 111. Directory Troubleshooting: Wrong Certificate Helper
-
-Use the helper generated with the current Repeater release.
-
-Old certificate helpers can implement different lifecycle behavior.
+The Verifier and Creator state should determine the appropriate action.
 
 ---
 
-# 112. Directory Troubleshooting: Backup Too Small
-
-A suspiciously small backup may have excluded large host/resource directories.
-
-Compare:
-
-- unique physical file count;
-- total repository size;
-- directory list;
-- Verifier result after restore.
-
----
-
-# 113. Directory Troubleshooting: FAT32 Copy Fails
-
-If copying to FAT32 and a large file fails around 4 GB, use a filesystem that supports larger files.
-
-Do not split repository files manually unless the project explicitly supports split storage.
-
----
-
-# 114. Directory Troubleshooting: Cloud Sync Creates Conflict Copies
-
-Stop active sync while resolving the project state.
-
-Identify the current trusted manifest set using the matching Creator/Manifest Index, then run the Verifier.
-
-Avoid merging JSON conflict files manually.
-
----
-
-# 115. Directory Troubleshooting: Hash Changes After Text Editor Save
-
-Generated JSON/Python can change bytes due to:
-
-- newline conversion;
-- encoding;
-- formatting;
-- trailing whitespace.
-
-Restore/regenerate the file rather than editing the expected hash to match.
-
----
-
-# 116. Directory Structure Principles
-
-The project follows several directory-management principles.
-
-## Principle 1
+# 73. Directory Structure Principles
 
 ```text
-Keep one clear active project root.
+Creator source sits above the generated TopazServer tree.
 ```
 
-## Principle 2
-
 ```text
-Keep generated tools and manifests from the same build together.
+Mirror stores physical application resources.
 ```
 
-## Principle 3
-
 ```text
-Preserve hostname/path identity in the repository.
+Config stores generated executable/control state.
 ```
 
-## Principle 4
-
 ```text
-Do not treat partial/temp files as final assets.
+Manifests stores structured inventory and dynamic state.
 ```
 
-## Principle 5
-
 ```text
-Preserve reports and recovery evidence until resolved.
+CA stores the private Root CA authority.
 ```
 
-## Principle 6
-
 ```text
-Back up metadata with physical assets.
+Certs stores the active server leaf and certificate runtime/history state.
 ```
 
-## Principle 7
+```text
+Client-CA stores public client trust material and helpers.
+```
 
 ```text
-Archive development/test builds separately from stable runtime state.
+Error.txt stores unresolved runtime recovery evidence.
+```
+
+```text
+Host identity belongs to route state, not a required top-level host directory.
+```
+
+```text
+Do not break the generated relative directory relationships.
 ```
 
 ---
 
-# 117. Directory Tree Example
-
-A more complete conceptual tree:
+# 74. Current Structure Summary
 
 ```text
-<TopazServer>\
+<ProjectRoot>/
 │
 ├── Topaz_Offline_Download_Creator-7.0.3(262).py
 │
-├── Config\
-│   ├── Topaz_Offline_Download_Creator_Downloader.py
-│   ├── Topaz_Offline_Download_Creator_SHA256_Verifier.py
-│   ├── Topaz_Offline_Download_Creator_Server_Repeater.py
-│   ├── Topaz_Offline_Download_Creator_Manifest_Index.v2.json
-│   ├── [Server Assets manifest]
-│   ├── [Discovered Assets manifest]
-│   ├── Topaz_Offline_Download_Creator_Error.txt
-│   ├── Topaz_Offline_Download_Creator_SHA256_Repair.json
-│   ├── [other reports]
-│   └── [platform helpers]
-│
-├── Certs\
-│   ├── [current certificate]
-│   ├── [private key / TLS material]
-│   ├── [install helper]
-│   └── [removal helper]
-│
-├── models.topazlabs.com\
-│   └── ...
-│
-├── image-models.topazlabs.com\
-│   └── ...
-│
-├── models-r2.topazlabs.com\
-│   └── ...
-│
-├── video-models.topazlabs.com\
-│   └── ...
-│
-├── veai-models.topazlabs.com\
-│   └── ...
-│
-├── et.topazlabs.com\
-│   └── ...
-│
-├── api.topaz-labs.net\
-│   └── ...
-│
-└── [other generated or supplemental resources]
+└── TopazServer/
+    │
+    ├── Mirror/
+    │   ├── v1/
+    │   ├── v2/
+    │   ├── v3/
+    │   ├── api/
+    │   └── ...
+    │
+    ├── Config/
+    │   ├── Topaz_Offline_Download_Creator_Downloader.py
+    │   ├── Topaz_Offline_Download_Creator_SHA256_Verifier.py
+    │   ├── Topaz_Offline_Download_Creator_Server_Repeater.py
+    │   ├── Topaz_Offline_Download_Creator_7.0.3.bat
+    │   ├── Topaz_Offline_Download_Creator_7.0.3.sh
+    │   ├── Topaz_Offline_Download_Creator_7.0.3.command
+    │   └── Topaz_Offline_Download_Creator_Destination_Collisions.txt
+    │
+    ├── Manifests/
+    │   ├── Topaz_Offline_Download_Creator_Manifest_Index.v2.json
+    │   ├── *.v2.json
+    │   ├── Topaz_Offline_Download_Creator_Server_Assets_Manifest.json
+    │   ├── Topaz_Offline_Download_Creator_Discovered_Inventory.v2.json
+    │   ├── Topaz_Offline_Download_Creator_Discovered_Assets.v2.json
+    │   ├── Topaz_Offline_Download_Creator_Install_Selection.json
+    │   └── Topaz_Offline_Download_Creator_SHA256_Repair.json
+    │
+    ├── Certs/
+    │   ├── cert.pem
+    │   ├── key.pem
+    │   ├── History/
+    │   ├── Topaz_Offline_Download_Creator_Certificate_Thumbprints.txt
+    │   └── certificate cleanup state/helpers
+    │
+    ├── CA/
+    │   ├── Topaz_Offline_Root_CA.pem
+    │   └── Topaz_Offline_Root_CA.key.pem
+    │
+    ├── Client-CA/
+    │   ├── Topaz_Offline_Root_CA.cer
+    │   ├── Install_Client_CA.*
+    │   └── Remove_Client_CA.*
+    │
+    ├── Topaz_Offline_Download_Creator_Error.txt
+    └── Topaz_Offline_Download_Creator_Install_Cert.*
 ```
 
-Again, use the actual current Creator output as the source of truth for exact filenames.
+Not every optional/dynamic file is present at all times.
 
 ---
 
-# 118. Directory Roles Summary
+# 75. Where to Go Next
 
-| Directory / File Class | Purpose |
-| --- | --- |
-| **Creator source** | Generates the project package |
-| **Config** | Generated tools, manifests, reports, recovery state |
-| **Certs** | Local TLS certificate and platform trust helpers |
-| **Hostname directories** | Mirrored physical repository assets |
-| **Manifest Index** | Anchors expected manifest state |
-| **Server Assets** | Maps known requests to local resources |
-| **Discovered Assets** | Preserves recovered/discovered state |
-| **Error.txt** | Records unresolved approved runtime requests |
-| **Repair reports** | Describe repair/recovery work |
-| **Partials/temp files** | Intermediate acquisition state |
-| **Archive/test folders** | Optional engineering/history storage |
-
----
-
-# 119. Where to Go Next
-
-The next page documents the available command-line usage, normal invocation patterns, developer flags, and example commands:
+The next page documents the supported command-line entry points and normal generated launcher usage:
 
 **[14. Command-Line Reference](Command-Line-Reference)**
 
@@ -2044,6 +1434,7 @@ Related pages:
 - **[Downloader](Downloader)**
 - **[SHA-256 Verifier](SHA-256-Verifier)**
 - **[HTTPS Server / Repeater](HTTPS-Server-and-Repeater)**
+- **[Certificates & Local HTTPS](Certificates-and-Local-HTTPS)**
 - **[Manifests & Asset Inventory](Manifests-and-Asset-Inventory)**
 - **[Dynamic Recovery & Error Discovery](Dynamic-Recovery-and-Error-Discovery)**
 - **[Troubleshooting](Troubleshooting)**
