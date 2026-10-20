@@ -1,156 +1,51 @@
 # Command-Line Reference
 
-> Public commands and exit semantics for the Creator and generated runtime tools.
+**Python 3.10+** is required. Quote the Creator filename, especially on shells where parentheses are significant. For normal operation, prefer the generated platform launcher under `TopazServer/Config/`.
 
-# 1. Current Implementation
-
-```text
-Topaz Offline Download Creator 7.0.3
-Build 263
-```
-
-Python **3.10 or newer** is required.
-
-# 2. Running Python
-
-Windows normally uses:
+## Creator
 
 ```powershell
-py -3 "script.py"
+py -3 ".\Topaz_Offline_Download_Creator.py"
+py -3 ".\Topaz_Offline_Download_Creator.py" --help
+py -3 ".\Topaz_Offline_Download_Creator.py" --self-test
 ```
 
-with `python` as launcher fallback. Linux/macOS launchers prefer `python3`, then `python` when appropriate.
+No arguments starts generation/reconciliation and interactive selection. There is no current public legacy `--profile`/variant switch.
 
-Quote Creator filenames because parentheses are shell-significant in some environments.
+## Generated programs
 
-# 3. Creator
+Run commands from `TopazServer/Config/` (using `python3` on Linux/macOS):
+
+| Program | Public options |
+| --- | --- |
+| `Topaz_Offline_Download_Creator_Downloader.py` | No args; `--launcher-mode`; `--repair-only`; `--repair-network-check`; `--validate-only`; `--help` |
+| `Topaz_Offline_Download_Creator_SHA256_Verifier.py` | No args; `--validate-only`; `--help` |
+| `Topaz_Offline_Download_Creator_Server_Repeater.py` | No args for ordinary standalone serving; internal launcher modes are not public CLI |
+
+`--validate-only` checks metadata/configuration without full download or physical-file verification. Full Verifier execution requires **no arguments**. For repair: run full Verifier → repair with Downloader → run full Verifier again.
+
+## Platform launchers
 
 ```text
-python Topaz_Offline_Download_Creator-7.0.3(263).py
-python Topaz_Offline_Download_Creator-7.0.3(263).py --help
-python Topaz_Offline_Download_Creator-7.0.3(263).py --self-test
+Topaz_Offline_Download_Creator_7.0.3.bat       (Windows)
+Topaz_Offline_Download_Creator_7.0.3.sh        (Linux)
+Topaz_Offline_Download_Creator_7.0.3.command   (macOS)
 ```
 
-Normal no-argument execution generates/reconciles the package. Unsupported/obsolete profile options fail explicitly.
+On Linux/macOS, start normally as the logged-in user; the helpers request elevation only for operations that need it.
 
-# 4. Downloader
+## Results
 
-```text
-python Topaz_Offline_Download_Creator_Downloader.py [--launcher-mode] [--repair-only] | --repair-network-check | --validate-only
-```
+| Code | Meaning |
+| ---: | --- |
+| `0` | SUCCESS |
+| `1` | INCOMPLETE |
+| `2` | FAILED / invalid invocation |
+| `3` | No actionable repair list (`--repair-network-check` only) |
+| `130` | CANCELLED |
 
-- no args — standalone normal download workflow;
-- `--validate-only` — validate configuration/manifests without transfer;
-- `--launcher-mode` — coordinated launcher behavior;
-- `--repair-only` — consume applicable SHA repair state;
-- `--repair-network-check` — repair preflight/network check.
+A successful `--repair-network-check` only indicates a locally available download adapter/backend; it does **not** prove that upstream servers are reachable. Unknown/obsolete arguments fail explicitly instead of being silently ignored. See [Testing & Self-Test](Testing-and-Self-Test) and [Troubleshooting](Troubleshooting).
 
-# 5. Verifier
+---
 
-```text
-python Topaz_Offline_Download_Creator_SHA256_Verifier.py
-python Topaz_Offline_Download_Creator_SHA256_Verifier.py --validate-only
-```
-
-No arguments performs the full repository verification. `--validate-only` checks metadata/configuration without the Mirror scan.
-
-# 6. Repeater
-
-Normal users start the Repeater through the generated launcher or by running the generated script with no arguments.
-
-The Repeater also contains internal launcher/certificate coordination modes. These are implementation interfaces, not the normal public workflow; do not build manual operating procedures around them.
-
-# 7. Generated Launchers
-
-Use the platform launcher in `TopazServer/Config/` for the normal end-to-end workflow:
-
-```text
-Topaz_Offline_Download_Creator_7.0.3.bat
-Topaz_Offline_Download_Creator_7.0.3.sh
-Topaz_Offline_Download_Creator_7.0.3.command
-```
-
-# 8. Linux/macOS Privilege Rule
-
-Do not start the normal Unix launcher with `sudo` or as root. It begins as the normal user and requests elevated rights only for the narrow system operations that require them.
-
-# 9. Installation Selection
-
-Selection is primarily interactive Creator state rather than a public command-line profile flag. Current v3 state is saved under `TopazServer/Config/` and shared by Downloader/Verifier.
-
-# 10. Validation Workflow
-
-Useful metadata-only preflight:
-
-```text
-Downloader --validate-only
-Verifier --validate-only
-```
-
-A successful validate-only run does **not** replace the full Verifier file scan.
-
-# 11. Repair Workflow
-
-Typical repair chain:
-
-```text
-full Verifier
-→ schema-3 SHA repair file produced
-→ Downloader --repair-only / launcher repair path
-→ full Verifier again
-```
-
-# 12. Self-Test
-
-```text
-Creator --self-test
-```
-
-runs the consolidated development/regression harness. It is not required for every normal user installation and does not replace platform/application testing.
-
-# 13. Exit Codes
-
-```text
-0    SUCCESS
-1    INCOMPLETE
-2    FAILED
-130  CANCELLED
-```
-
-`INCOMPLETE` means work remains; `FAILED` is a fatal configuration/validation/program condition; `CANCELLED` distinguishes user interruption.
-
-# 14. Unsupported Arguments
-
-Unknown arguments return failure rather than being ignored. Old profile/variant flags are deliberately obsolete because persisted selection-v3 replaced that earlier interface.
-
-# 15. Common Commands
-
-Windows Creator self-test:
-
-```powershell
-py -3 ".\Topaz_Offline_Download_Creator-7.0.3(263).py" --self-test
-```
-
-Unix full Verifier:
-
-```bash
-python3 "TopazServer/Config/Topaz_Offline_Download_Creator_SHA256_Verifier.py"
-```
-
-Unix Repeater direct start:
-
-```bash
-python3 "TopazServer/Config/Topaz_Offline_Download_Creator_Server_Repeater.py"
-```
-
-# 16. Related Pages
-
-See **[Installation & Quick Start](Installation-and-Quick-Start)** for the normal sequence and **[Troubleshooting](Troubleshooting)** for command/exit failures.
-
-## Previous Page
-
-**[13. Directory Structure](Directory-Structure)**
-
-## Next Page
-
-**[15. Troubleshooting](Troubleshooting)**
+**Previous:** [13. Directory Structure](Directory-Structure) · **Next:** [15. Troubleshooting](Troubleshooting)
