@@ -1,64 +1,32 @@
-# Topaz Offline Download Server
+# HTTPS Server / Repeater
 
-> **Preserve, verify, and serve supported Topaz application resources from a local HTTP/HTTPS repository.**
+The generated Repeater presents captured resources under **approved Topaz hostnames and exact paths**, rather than exposing the entire `Mirror/` directory as a public file server.
 
-**Topaz Offline Download Creator 7.0.3 · Build 263** | Windows · macOS · Linux | Python 3.10+
+## Serving and ownership
 
-The project builds a local collection of captured models, support packages, and their original request identities. A local Repeater then responds to approved Topaz hostname and URL-path requests, letting supported applications retrieve preserved resources without repeatedly depending on upstream delivery servers.
-
-## What makes it different?
-
-A folder of downloads is not enough. The project keeps the relationships between **application version, URL, hostname, file location, expected integrity, and provenance**. It also distinguishes a file merely being present from its contents being correct.
-
-The four main tools have distinct roles:
-
-| Tool | Responsibility |
+| Request | Expected behavior on an owned file |
 | --- | --- |
-| **Creator** | Generates the coordinated local environment and reconciles inventory/recovery state |
-| **Downloader** | Acquires or repairs selected files, with safe resume and integrity checks |
-| **SHA-256 Verifier** | Independently checks selected files and manifest relationships |
-| **Server Repeater** | Serves explicitly owned routes and records eligible missing-resource requests |
+| `GET` | `200` with the file contents |
+| `HEAD` | Headers without a body |
+| Valid single byte range | `206` and `Content-Range` |
+| Unsatisfiable range | `416` and the full size |
 
-## Current inventory and selection
+Route ownership is explicit. An unlisted file, wrong hostname, wrong-case path, or prohibited protocol does not become served merely because bytes are present on disk. Ordinary known model routes have the same owner on **local HTTP and HTTPS**; specific probe/support routes may be HTTPS-only.
 
-The reference inventory contains **14 frozen snapshot manifests**. Including one separately retained package without authoritative metadata, the overall static inventory has **4,250 logical entries** mapped to **4,077 physical paths**. The additional **1,004 RAW Algorithm Models** are **optional**; the separate **132 Raw Models** remain mandatory.
+The current captured host set includes `video-models-blue.topazlabs.com` as well as the established Topaz model/download hosts. Connection-local SNI/Host handling prevents a TLS connection from inheriting another connection's identity.
 
-Users choose the current and legacy application generations required for a particular installation. The full reference index remains preserved regardless of which groups are installed. See [Supported Applications & Versions](Supported-Applications-and-Versions) and [Manifests & Asset Inventory](Manifests-and-Asset-Inventory) for precise breakdowns.
+## Local network operation
 
-## How it works
+Direct IP and `localhost` resource access are intentionally disabled. Supported application hostnames must resolve to the Repeater. HTTPS clients also need to trust the current public Root CA; hostname routing by itself is not certificate trust.
 
-```text
-Creator → choose versions → Downloader → Verifier → local HTTP/HTTPS Repeater
-                                               ↑                 |
-                                               └── recovery ← missing requests
-```
+**Do not redirect upstream hostnames to the local Repeater while preparing downloads or recovery.** Serving on local HTTP never permits unsafe HTTP acquisition upstream.
 
-Known resources are served through exact route ownership. Approved unresolved requests can be investigated and recovered from permitted sources, then verified and added to separate discovery manifests. Runtime discovery never silently rewrites the frozen inventory.
+## Unresolved requests
 
-## Quick start
+The Repeater logs eligible misses in `Topaz_Offline_Download_Creator_Error.txt`. A recorded request is only an observation; the Creator decides later whether recovery and route registration are permitted.
 
-1. Keep the Creator beside (not inside) the generated `TopazServer/` directory.
-2. Run the Creator and select the required application versions, including any optional RAW Algorithm Models.
-3. Run the generated launcher to download, verify, and prepare the environment.
-4. Establish local hostname routing and trust the generated **public Root CA** where HTTPS is needed.
-5. Start the Repeater and test the application against the intended hostname.
-
-Complete steps: [Installation & Quick Start](Installation-and-Quick-Start).
-
-## Scope
-
-The project recreates **captured resource delivery**, not licensing, activation, accounts, cloud services, or every future Topaz version. An unavailable historical route remains recorded; the project does not invent missing hashes or substitute unverified files.
-
-## Wiki guide
-
-**Start here:** [Installation & Quick Start](Installation-and-Quick-Start) · [Supported Applications & Versions](Supported-Applications-and-Versions) · [Troubleshooting](Troubleshooting)
-
-**System components:** [Architecture](Architecture-and-How-It-Works) · [Creator](Offline-Download-Creator) · [Downloader](Downloader) · [Verifier](SHA-256-Verifier) · [Repeater](HTTPS-Server-and-Repeater) · [Certificates](Certificates-and-Local-HTTPS)
-
-**Inventory and safety:** [Manifests](Manifests-and-Asset-Inventory) · [Recovery](Dynamic-Recovery-and-Error-Discovery) · [Integrity Model](Integrity-and-Trust-Model) · [Directory Structure](Directory-Structure)
-
-**Reference:** [Commands](Command-Line-Reference) · [Testing](Testing-and-Self-Test) · [Limitations](Known-Limitations) · [Changelog](Changelog-and-Release-History) · [Engineering Notes](Developer-and-Engineering-Notes) · [Project Origin](Project-Origin-and-Engineering-Rationale)
+See [Certificates & Local HTTPS](Certificates-and-Local-HTTPS) and [Dynamic Recovery](Dynamic-Recovery-and-Error-Discovery).
 
 ---
 
-**Next:** [2. Installation & Quick Start](Installation-and-Quick-Start)
+**Previous:** [7. SHA-256 Verifier](SHA-256-Verifier) · **Next:** [9. Certificates & Local HTTPS](Certificates-and-Local-HTTPS)
