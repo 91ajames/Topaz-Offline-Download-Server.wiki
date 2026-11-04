@@ -11,7 +11,7 @@ A short public history of functional milestones. Low-level internal test identif
 - Incorporated **45 reviewed canonical probing aliases** across 42 model paths into the SHA-256-protected probing inventory, expanding approved recovery fallback coverage while preserving all historical aliases.
 - Improved **interactive recovery progress reporting**, Windows hosts-file redirection safeguards, discovery efficiency, and built-in inventory, routing, and integrity regression checks.
 
-The overall preserved static inventory increases to **4,286 logical entries / 4,113 physical paths**, with **15,384 embedded HTTP/HTTPS model routes**. The 45 additional aliases expand URL coverage rather than the number of physical model files; see [[Manifests & Asset Inventory](https://github.com/91ajames/Topaz-Offline-Download-Server/wiki/Manifests-and-Asset-Inventory)](https://github.com/91ajames/Topaz-Offline-Download-Server/wiki/Manifests-and-Asset-Inventory) for detailed inventory accounting.
+The overall preserved static inventory increases to **4,286 logical entries / 4,113 physical paths**, with **15,384 embedded HTTP/HTTPS model routes**. The 45 additional aliases expand URL coverage rather than the number of physical model files; see [Manifests & Asset Inventory](Manifests-and-Asset-Inventory) for detailed inventory accounting.
 
 ## Version 7.0.3 — Build 263
 
