@@ -2,6 +2,17 @@
 
 A short public history of functional milestones. Low-level internal test identifiers, trial filenames, and individual experimental fixes are intentionally omitted.
 
+## Version 7.0.4 — Build 264
+
+- Expanded **Video 1.6.1** with **36 additional SHA-256-pinned AHQ v12 models**, including FP16 and FP32 2×/4× variants, increasing its preserved inventory from 127 to 163 models.
+- Added **automatic post-recovery alias discovery**, checking alternate Topaz HTTPS endpoints for eligible recovered models while preserving authoritative size and SHA-256 requirements.
+- Introduced **persistent, checksummed discovery JSON and grouped TXT reports**, resumable discovery sessions, optional rechecking of inconclusive results, and improved diagnostic summaries.
+- Expanded **local HTTP/HTTPS Repeater routing**, allowing qualifying discovered aliases to serve existing Mirror files through exact hostname/path matching without duplicating model files.
+- Incorporated **45 reviewed canonical probing aliases** across 42 model paths into the SHA-256-protected probing inventory, expanding approved recovery fallback coverage while preserving all historical aliases.
+- Improved **interactive recovery progress reporting**, Windows hosts-file redirection safeguards, discovery efficiency, and built-in inventory, routing, and integrity regression checks.
+
+The overall preserved static inventory increases to **4,286 logical entries / 4,113 physical paths**, with **15,384 embedded HTTP/HTTPS model routes**. The 45 additional aliases expand URL coverage rather than the number of physical model files; see [[Manifests & Asset Inventory](https://github.com/91ajames/Topaz-Offline-Download-Server/wiki/Manifests-and-Asset-Inventory)](https://github.com/91ajames/Topaz-Offline-Download-Server/wiki/Manifests-and-Asset-Inventory) for detailed inventory accounting.
+
 ## Version 7.0.3 — Build 263
 
 - Expanded preserved inventory to **14 frozen snapshots**; added an **optional 1,004-entry RAW Algorithm Models** group while keeping the original 132 Raw Models mandatory.
